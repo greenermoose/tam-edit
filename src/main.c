@@ -289,13 +289,17 @@ int main(int argc, char **argv)
             return dump_syntax_file(argv[++i]);
         }
         if (argv[i][0] == '+' && argv[i][1] >= '0' && argv[i][1] <= '9') {
-            char *colon = NULL;
-            long ln = strtol(argv[i] + 1, &colon, 10);
-            if (ln > 0) init_line = ln;
-            if (colon && *colon == ':' && colon[1] >= '0' && colon[1] <= '9') {
-                long cl = strtol(colon + 1, NULL, 10);
-                if (cl > 0) init_col = cl;
-            }
+            /* +LINE or +LINE:COL: decimal digits, read with tam_parse. */
+            const char *ls = argv[i] + 1;
+            size_t llen = strspn(ls, "0123456789");
+            int64_t ln = 0, cl = 0;
+            if (tam_parse_i64(ls, llen, 10, 0, &ln) == 0 && ln > 0 && ln <= LONG_MAX)
+                init_line = (long)ln;
+            const char *colon = ls + llen;
+            if (*colon == ':' &&
+                tam_parse_i64(colon + 1, strspn(colon + 1, "0123456789"), 10, 0, &cl) == 0 &&
+                cl > 0 && cl <= LONG_MAX)
+                init_col = (long)cl;
             continue;
         }
         if (argv[i][0] == '-') {

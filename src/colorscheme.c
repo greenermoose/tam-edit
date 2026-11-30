@@ -3,10 +3,24 @@
 
 #include <tam.h>
 
+#include <limits.h>
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* A whole decimal number, strictly (libtam's tam_parse: an optional sign
+ * and digits, nothing else). */
+static bool parse_long(const char *s, long *out)
+{
+    int64_t v = 0;
+    if (!s || tam_parse_i64(s, strlen(s), 10, 0, &v) != 0 ||
+        v < LONG_MIN || v > LONG_MAX)
+        return false;
+    *out = (long)v;
+    return true;
+}
 
 static const struct {
     const char *name;
@@ -59,9 +73,8 @@ static uint32_t parse_color_token(const char *tok)
     }
 
     /* Check integer 0..255 */
-    char *end = NULL;
-    long val = strtol(tok, &end, 10);
-    if (end != tok && *end == '\0' && val >= 0 && val <= 255) {
+    long val = 0;
+    if (parse_long(tok, &val) && val >= 0 && val <= 255) {
         return COLOR_ANSI((uint8_t)val);
     }
 

@@ -12,6 +12,8 @@
 #include "syntax.h"
 
 #include <tam.h>
+
+#include <limits.h>
 #include <tam_uni.h>
 
 #include <ctype.h>
@@ -22,6 +24,18 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+/* A whole decimal number, strictly (libtam's tam_parse: an optional sign
+ * and digits, nothing else). */
+static bool parse_long(const char *s, long *out)
+{
+    int64_t v = 0;
+    if (!s || tam_parse_i64(s, strlen(s), 10, 0, &v) != 0 ||
+        v < LONG_MIN || v > LONG_MAX)
+        return false;
+    *out = (long)v;
+    return true;
+}
 
 static void apply_buf_syntax_toggle(editor_t *ed, buffer_t *b, bool enabled)
 {
@@ -756,8 +770,10 @@ void prompt_execute_command(editor_t *ed, const char *cmd)
     } else if (strcmp(op, "ls") == 0) {
         cmd_ls(ed, argc > 1 ? argv[1] : ".");
     } else if (strcmp(op, "goto") == 0) {
-        if (argc > 1) {
-            long target = atol(argv[1]);
+        long target = 0;
+        if (argc > 1 && !parse_long(argv[1], &target)) {
+            editor_set_message(ed, "goto: not a line number: %s", argv[1]);
+        } else if (argc > 1) {
             if (target > 0) {
                 ed->cx_line = (size_t)(target - 1);
                 ed->cx_col = 0;
@@ -774,7 +790,11 @@ void prompt_execute_command(editor_t *ed, const char *cmd)
         if (argc < 2) {
             editor_set_message(ed, "Usage: jump <+/-offset>");
         } else {
-            long delta = atol(argv[1]);
+            long delta = 0;
+            if (!parse_long(argv[1], &delta)) {
+                editor_set_message(ed, "Usage: jump <+/-offset>");
+                goto done;
+            }
             long nl = (long)ed->cx_line + delta;
             if (nl < 0) nl = 0;
             ed->cx_line = (size_t)nl;
@@ -855,11 +875,15 @@ void prompt_execute_command(editor_t *ed, const char *cmd)
         if (argc < 2 || ed->tabs.count <= 1) {
             editor_set_message(ed, "Usage: tabmove <index | +n | -n>");
         } else {
-            long target = 0;
+            long target = 0, n = 0;
+            if (!parse_long(argv[1], &n)) {
+                editor_set_message(ed, "Usage: tabmove <index | +n | -n>");
+                goto done;
+            }
             if (argv[1][0] == '+' || argv[1][0] == '-') {
-                target = (long)ed->tabs.active + atol(argv[1]);
+                target = (long)ed->tabs.active + n;
             } else {
-                target = atol(argv[1]) - 1;
+                target = n - 1;
             }
             if (target < 0) target = 0;
             if ((size_t)target >= ed->tabs.count) target = (long)(ed->tabs.count - 1);
@@ -870,9 +894,8 @@ void prompt_execute_command(editor_t *ed, const char *cmd)
         if (argc < 2) {
             editor_set_message(ed, "Usage: tabswitch <index|name>");
         } else {
-            char *end = NULL;
-            long idx = strtol(argv[1], &end, 10);
-            if (end != argv[1] && *end == '\0' && idx >= 1 && (size_t)idx <= ed->tabs.count) {
+            long idx = 0;
+            if (parse_long(argv[1], &idx) && idx >= 1 && (size_t)idx <= ed->tabs.count) {
                 ed->tabs.active = (size_t)(idx - 1);
                 editor_set_active_view(ed, ed->tabs.tabs[ed->tabs.active]->active_view);
             } else {
@@ -984,6 +1007,7 @@ void prompt_execute_command(editor_t *ed, const char *cmd)
         editor_set_message(ed, "Unknown command: %s", op);
     }
 
+done:
     shell_split_free(argv, argc);
 }
 
@@ -1040,7 +1064,10 @@ static void submit_prompt(editor_t *ed)
         }
         break;
     case PROMPT_GOTO: {
-        long target = atol(buf);
+        long target = 0;
+        const char *t = buf;
+        while (*t == ' ' || *t == '\t') t++;
+        if (!parse_long(t, &target)) target = 0;
         if (target > 0 && ed->doc.count > 0) {
             ed->cx_line = (size_t)(target - 1);
             ed->cx_col  = 0;

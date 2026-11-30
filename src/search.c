@@ -6,10 +6,24 @@
 
 #include <tam.h>
 
+#include <limits.h>
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* A whole decimal number, strictly (libtam's tam_parse: an optional sign
+ * and digits, nothing else). */
+static bool parse_long(const char *s, long *out)
+{
+    int64_t v = 0;
+    if (!s || tam_parse_i64(s, strlen(s), 10, 0, &v) != 0 ||
+        v < LONG_MIN || v > LONG_MAX)
+        return false;
+    *out = (long)v;
+    return true;
+}
 
 static size_t byte_to_rune(const char *s, size_t byte_off)
 {
@@ -389,7 +403,8 @@ char *search_expand_template(const tam_regex_t *re, const char *text,
                         }
                     }
                     if (all_digits) {
-                        grp_idx = atoi(key);
+                        long g = 0;
+                        grp_idx = parse_long(key, &g) && g <= INT_MAX ? (int)g : -1;
                     } else if (re) {
                         grp_idx = tam_regex_group_index(re, key);
                     }

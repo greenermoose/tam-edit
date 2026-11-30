@@ -3,6 +3,8 @@
 
 #include <tam.h>
 
+#include <limits.h>
+
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
@@ -10,6 +12,18 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+/* A whole decimal number, strictly (libtam's tam_parse: an optional sign
+ * and digits, nothing else). */
+static bool parse_long(const char *s, long *out)
+{
+    int64_t v = 0;
+    if (!s || tam_parse_i64(s, strlen(s), 10, 0, &v) != 0 ||
+        v < LONG_MIN || v > LONG_MAX)
+        return false;
+    *out = (long)v;
+    return true;
+}
 
 void config_init_defaults(config_t *cfg)
 {
@@ -91,9 +105,8 @@ bool config_set(config_t *cfg, const char *name, const char *value)
         return parse_bool(value, &cfg->wordwrap);
     }
     if (strcmp(name, "tabsize") == 0) {
-        char *end = NULL;
-        long v = strtol(value, &end, 10);
-        if (end != value && *end == '\0' && v >= 1 && v <= 16) {
+        long v = 0;
+        if (parse_long(value, &v) && v >= 1 && v <= 16) {
             cfg->tabsize = (int)v;
             return true;
         }
@@ -167,9 +180,8 @@ bool config_set(config_t *cfg, const char *name, const char *value)
         return parse_bool(value, &cfg->syntax);
     }
     if (strcmp(name, "detectlimit") == 0) {
-        char *end = NULL;
-        long v = strtol(value, &end, 10);
-        if (end != value && *end == '\0' && v >= 0 && v <= 100000) {
+        long v = 0;
+        if (parse_long(value, &v) && v >= 0 && v <= 100000) {
             cfg->detectlimit = (int)v;
             return true;
         }
@@ -193,9 +205,8 @@ bool config_set(config_t *cfg, const char *name, const char *value)
         return parse_bool(value, &cfg->mkparents);
     }
     if (strcmp(name, "scrollmargin") == 0) {
-        char *end = NULL;
-        long v = strtol(value, &end, 10);
-        if (end != value && *end == '\0' && v >= 0 && v <= 50) {
+        long v = 0;
+        if (parse_long(value, &v) && v >= 0 && v <= 50) {
             cfg->scrollmargin = (int)v;
             return true;
         }
