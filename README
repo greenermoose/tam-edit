@@ -67,7 +67,7 @@ WHAT TAM-EDIT CHANGES FROM MICRO
 
 BUILDING
 
-Requires a C17 compiler, make, pkg-config and libtam 0.7.0 or later.
+Requires a C17 compiler, make, pkg-config and libtam 0.20.7 or later.
 
   make                 # build/tam-edit
   make test            # unit tests
