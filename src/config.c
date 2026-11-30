@@ -650,7 +650,7 @@ bool config_check(const char *path, FILE *out)
 }
 
 /* -------------------------------------------------------------------------- */
-/* Lightweight JSON5 Parser for Micro Config Import                           */
+/* Micro config import: top-level JSON members as key/value text              */
 /* -------------------------------------------------------------------------- */
 
 typedef struct {
@@ -658,93 +658,76 @@ typedef struct {
     char val[256];
 } kv_pair_t;
 
-static size_t parse_json5_pairs(const char *text, kv_pair_t *pairs, size_t max_pairs)
+/* Read the top-level members of a JSON object with libtam's tam_json, as
+ * JSONC: comments and trailing commas are accepted, as micro writes them.
+ * Strings, numbers, true, false and null become text; nested objects and
+ * arrays (micro's per-filetype settings) are skipped. A file that is not
+ * valid JSONC is reported with its line and imports nothing, rather than
+ * being half-read. */
+static size_t parse_json_pairs(const char *text, size_t len, kv_pair_t *pairs,
+                               size_t max_pairs, FILE *out, const char *name)
 {
+    tam_json_t j;
+    tam_json_opts_t opts = {TAM_JSON_JSONC, 0};
+    if (tam_json_init(&j, text, len, &opts) != 0) return 0;
+    if (tam_json_next(&j) != TAM_JSON_OBJECT_START) goto bad;
+
     size_t count = 0;
-    const char *p = text;
+    for (;;) {
+        tam_json_type_t ev = tam_json_next(&j);
+        if (ev == TAM_JSON_OBJECT_END) break;
+        if (ev != TAM_JSON_KEY) goto bad;
+        char key[sizeof(pairs[0].key)];
+        bool key_ok = tam_json_string_buf(&j, key, sizeof(key), NULL) == 0;
 
-    while (*p && count < max_pairs) {
-        /* Skip whitespace */
-        while (*p && isspace((unsigned char)*p)) p++;
-
-        /* Skip comments */
-        if (*p == '/' && *(p + 1) == '/') {
-            while (*p && *p != '\n') p++;
+        ev = tam_json_next(&j);
+        char val[sizeof(pairs[0].val)];
+        bool val_ok = true;
+        switch (ev) {
+        case TAM_JSON_STRING:
+            val_ok = tam_json_string_buf(&j, val, sizeof(val), NULL) == 0;
+            break;
+        case TAM_JSON_NUMBER:
+        case TAM_JSON_TRUE:
+        case TAM_JSON_FALSE:
+        case TAM_JSON_NULL: {
+            tam_sv_t raw = tam_json_raw(&j);
+            val_ok = raw.len < sizeof(val);
+            if (val_ok) {
+                memcpy(val, raw.ptr, raw.len);
+                val[raw.len] = '\0';
+            }
+            break;
+        }
+        case TAM_JSON_OBJECT_START:
+        case TAM_JSON_ARRAY_START:
+            if (tam_json_skip(&j) != 0) goto bad;
+            if (key_ok) fprintf(out, "  [IGNORED] nested micro value: %s\n", key);
+            continue;
+        default:
+            goto bad;
+        }
+        if (!key_ok || !val_ok) {
+            fprintf(out, "  [IGNORED] over-long entry in %s\n", name);
             continue;
         }
-        if (*p == '/' && *(p + 1) == '*') {
-            p += 2;
-            while (*p && !(*p == '*' && *(p + 1) == '/')) p++;
-            if (*p) p += 2;
-            continue;
+        if (key[0] == '\0' || val[0] == '\0') continue;
+        if (count == max_pairs) {
+            fprintf(out, "  [IGNORED] %s has more than %zu entries\n", name, max_pairs);
+            break;
         }
-
-        if (*p == '{' || *p == '}' || *p == ',') {
-            p++;
-            continue;
-        }
-
-        if (!*p) break;
-
-        /* Parse key: unquoted or quoted */
-        char key_buf[128] = {0};
-        size_t klen = 0;
-        char quote = 0;
-        if (*p == '"' || *p == '\'') {
-            quote = *p++;
-            while (*p && *p != quote && klen < sizeof(key_buf) - 1) {
-                key_buf[klen++] = *p++;
-            }
-            if (*p == quote) p++;
-        } else {
-            while (*p && (isalnum((unsigned char)*p) || *p == '_' || *p == '-') &&
-                   klen < sizeof(key_buf) - 1) {
-                key_buf[klen++] = *p++;
-            }
-        }
-        key_buf[klen] = '\0';
-
-        /* Expect colon */
-        while (*p && (isspace((unsigned char)*p) || *p == ':')) {
-            if (*p == ':') {
-                p++;
-                break;
-            }
-            p++;
-        }
-
-        while (*p && isspace((unsigned char)*p)) p++;
-
-        /* Parse value */
-        char val_buf[256] = {0};
-        size_t vlen = 0;
-        if (*p == '"' || *p == '\'') {
-            quote = *p++;
-            while (*p && *p != quote && vlen < sizeof(val_buf) - 1) {
-                if (*p == '\\' && *(p + 1)) p++;
-                val_buf[vlen++] = *p++;
-            }
-            if (*p == quote) p++;
-        } else {
-            while (*p && *p != ',' && *p != '}' && *p != '\n' && *p != '\r' &&
-                   vlen < sizeof(val_buf) - 1) {
-                val_buf[vlen++] = *p++;
-            }
-            /* Trim trailing whitespace */
-            while (vlen > 0 && isspace((unsigned char)val_buf[vlen - 1])) {
-                vlen--;
-            }
-        }
-        val_buf[vlen] = '\0';
-
-        if (klen > 0 && vlen > 0) {
-            snprintf(pairs[count].key, sizeof(pairs[count].key), "%s", key_buf);
-            snprintf(pairs[count].val, sizeof(pairs[count].val), "%s", val_buf);
-            count++;
-        }
+        snprintf(pairs[count].key, sizeof(pairs[count].key), "%s", key);
+        snprintf(pairs[count].val, sizeof(pairs[count].val), "%s", val);
+        count++;
     }
-
     return count;
+
+bad: {
+        tam_json_error_t e = tam_json_error(&j);
+        fprintf(out, "  Error: %s is not valid JSON (line %zu: %s); nothing imported from it.\n",
+                name, e.line ? e.line : 1, e.reason ? e.reason : "expected an object");
+        return 0;
+    }
 }
 
 bool config_import_micro(const char *micro_dir, const char *out_ini_path, FILE *out)
@@ -785,7 +768,7 @@ bool config_import_micro(const char *micro_dir, const char *out_ini_path, FILE *
     char *s_data = tam_fs_read(settings_json, 0, &s_len);
     if (s_data != NULL) {
         kv_pair_t pairs[64];
-        size_t n = parse_json5_pairs(s_data, pairs, 64);
+        size_t n = parse_json_pairs(s_data, s_len, pairs, 64, out, "settings.json");
         config_t test_cfg;
         config_init_defaults(&test_cfg);
 
@@ -810,7 +793,7 @@ bool config_import_micro(const char *micro_dir, const char *out_ini_path, FILE *
     char *b_data = tam_fs_read(bindings_json, 0, &b_len);
     if (b_data != NULL) {
         kv_pair_t pairs[128];
-        size_t n = parse_json5_pairs(b_data, pairs, 128);
+        size_t n = parse_json_pairs(b_data, b_len, pairs, 128, out, "bindings.json");
 
         for (size_t i = 0; i < n; i++) {
             const char *action = pairs[i].val;

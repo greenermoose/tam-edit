@@ -8,6 +8,13 @@ Updated: 2026-11-30, with the libtam 0.20.7 upgrade (libtam work/W36)
 
 STATE
 
+  1.3.1 on dev: --import-micro-config reads settings.json and
+  bindings.json with libtam's tam_json as JSONC (libtam P06; Fred chose
+  JSONC with errors reported, 2026-11-30). Comments, trailing commas,
+  escapes and numbers work; nested per-filetype blocks are skipped with
+  a note; a file that is not JSONC (for example JSON5 unquoted keys) is
+  reported with its line and imports nothing instead of being half-read.
+
   1.3.0 on dev: grapheme clusters (libtam P08). Arrow keys, Backspace,
   Delete and overwrite step over a whole cluster (a flag, a ZWJ emoji, a
   base with combining marks); widths, soft wrap and the cursor column

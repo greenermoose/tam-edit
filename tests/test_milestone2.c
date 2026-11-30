@@ -235,6 +235,53 @@ static void test_micro_importer_json5(void)
     CHECK(config_check(out_ini, NULL));
 }
 
+static void test_micro_importer_jsonc_errors(void)
+{
+    char dir[600];
+    snprintf(dir, sizeof(dir), "%s-micro-cfg2", test_path("dir"));
+    tam_fs_mkdir_p(dir, 0755);
+
+    char s_json[1024], b_json[1024], out_ini[1024];
+    snprintf(s_json, sizeof(s_json), "%s/settings.json", dir);
+    snprintf(b_json, sizeof(b_json), "%s/bindings.json", dir);
+    snprintf(out_ini, sizeof(out_ini), "%s/settings.ini", dir);
+
+    /* A number, an escaped string and micro's nested per-filetype block. */
+    const char *s_text =
+        "{\n"
+        "    /* block comment */\n"
+        "    \"tabsize\": 2,\n"
+        "    \"ft:go\": {\"tabstospaces\": false},\n"
+        "    \"colorscheme\": \"sol\\u0061rized\",\n"
+        "}\n";
+    /* JSON5 extras (unquoted key, single quotes) are not JSONC. */
+    const char *b_text = "{ Alt-w: 'command:togglelocal softwrap' }\n";
+
+    CHECK(tam_fs_write_atomic(s_json, s_text, strlen(s_text), 0, 0644) == 0);
+    CHECK(tam_fs_write_atomic(b_json, b_text, strlen(b_text), 0, 0644) == 0);
+
+    FILE *log = tmpfile();
+    CHECK(log != NULL);
+    CHECK(config_import_micro(dir, out_ini, log));
+
+    size_t len = 0;
+    char *res = tam_fs_read(out_ini, 0, &len);
+    CHECK(res != NULL);
+    CHECK(strstr(res, "tabsize = 2") != NULL);
+    CHECK(strstr(res, "colorscheme = solarized") != NULL);
+    CHECK(strstr(res, "tabstospaces") == NULL);
+    CHECK(strstr(res, "Alt-w") == NULL);
+    free(res);
+
+    char buf[4096];
+    rewind(log);
+    size_t n = fread(buf, 1, sizeof(buf) - 1, log);
+    buf[n] = '\0';
+    fclose(log);
+    CHECK(strstr(buf, "[IGNORED] nested micro value: ft:go") != NULL);
+    CHECK(strstr(buf, "bindings.json is not valid JSON (line 1") != NULL);
+}
+
 static void test_colorscheme_parser(void)
 {
     style_t st = style_parse("bold #CB4B16,#282828");
@@ -292,6 +339,8 @@ int run_milestone2_tests(void)
 
     test_micro_importer_json5();
     printf("  [PASS] test_micro_importer_json5\n");
+    test_micro_importer_jsonc_errors();
+    printf("  [PASS] test_micro_importer_jsonc_errors\n");
 
     test_colorscheme_parser();
     printf("  [PASS] test_colorscheme_parser\n");
