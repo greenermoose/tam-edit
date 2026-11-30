@@ -8,6 +8,15 @@ Updated: 2026-11-30, with the libtam 0.20.7 upgrade (libtam work/W36)
 
 STATE
 
+  1.3.0 on dev: grapheme clusters (libtam P08). Arrow keys, Backspace,
+  Delete and overwrite step over a whole cluster (a flag, a ZWJ emoji, a
+  base with combining marks); widths, soft wrap and the cursor column
+  measure clusters with tam_uni_cluster_width; and each screen cell keeps
+  its cluster's trailing code points (cell_t.tail), so combining marks
+  are drawn. Cursor columns stay counted in code points.
+  edit_cluster_at/_start/_end in src/editor.c; test_grapheme_clusters.
+  make test-pty still fails on split paste framing: libtam bugs/B7.
+
   1.2.1 on dev: built and tested against libtam 0.20.7, which is
   now the floor (libtam work/W36).
 

@@ -16,6 +16,8 @@ typedef struct {
     uint32_t bg;     /* RGB, COLOR_ANSI, or COLOR_DEFAULT */
     uint16_t attr;   /* Bitmask of ATTR_* */
     uint8_t  width;  /* 1, 2, or 0 (second half of wide char) */
+    uint8_t  tail_len;  /* bytes in tail */
+    char     tail[23];  /* UTF-8 of the cluster's code points after the first */
 } cell_t;
 
 typedef struct {

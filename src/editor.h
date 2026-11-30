@@ -279,6 +279,10 @@ bool editor_redo(editor_t *ed);
 bool   edit_is_space_char(uint32_t cp);
 bool   edit_is_word_char(uint32_t cp);
 size_t edit_line_runes(const char *line, size_t len);
+size_t edit_cluster_at(const char *line, size_t len, size_t i, int vx,
+                       int tabsize, uint32_t *cp, size_t *runes, int *cells);
+size_t edit_cluster_end(const char *line, size_t len, size_t col);
+size_t edit_cluster_start(const char *line, size_t len, size_t col);
 size_t edit_rune_to_byte(const char *line, size_t len, size_t col);
 int    edit_visual_col(const char *line, size_t len, size_t col, int tabsize);
 size_t edit_visual_to_rune(const char *line, size_t len, int cells, int tabsize);

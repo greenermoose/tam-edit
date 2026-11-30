@@ -83,6 +83,19 @@ static void set_cell(grid_t *g, int r, int c, uint32_t cp,
     g->cells[idx].bg        = bg;
     g->cells[idx].attr      = attr;
     g->cells[idx].width     = w;
+    g->cells[idx].tail_len  = 0;
+}
+
+/* Give the cell at (r, c) the rest of its grapheme cluster: the UTF-8 bytes
+ * after the first code point. A cluster too long for the cell shows its
+ * first code point only. */
+static void set_cell_tail(grid_t *g, int r, int c, const char *tail, size_t len)
+{
+    if (r < 0 || r >= g->rows || c < 0 || c >= g->cols) return;
+    cell_t *cell = &g->cells[r * g->cols + c];
+    if (len == 0 || len > sizeof(cell->tail)) return;
+    memcpy(cell->tail, tail, len);
+    cell->tail_len = (uint8_t)len;
 }
 
 static bool loc_in_sel(const selection_t *sel, size_t line, size_t rune_col)
@@ -267,11 +280,12 @@ static void render_paint_view(editor_t *ed, const view_t *v, grid_t *g,
 
                 while (i < len && visual < (int)v->left_col + text_cols) {
                     uint32_t cp = 0;
-                    size_t used = tam_utf8_decode(line + i, len - i, &cp);
+                    size_t nr = 0;
+                    int width = 0;
+                    size_t used = edit_cluster_at(line, len, i, visual, tabsize, &cp, &nr, &width);
                     if (used == 0) break;
-
-                    int width = (cp == '\t') ? (tabsize - (visual % tabsize)) :
-                                ((cp < 0x20 || cp == 0x7F) ? 1 : tam_uni_width(cp));
+                    size_t first = tam_utf8_seq_len((unsigned char)line[i]);
+                    if (first == 0 || first > used) first = used;
 
                     uint16_t attr = def_style.attr;
                     uint32_t cell_fg = def_style.fg;
@@ -301,12 +315,14 @@ static void render_paint_view(editor_t *ed, const view_t *v, grid_t *g,
                                                   ? ' ' : (w == 0 ? cp : ' ');
                             uint8_t cell_w = (width == 2 && w == 1) ? 0 : (uint8_t)width;
                             set_cell(g, r, content_x + sc, out_cp, cell_fg, cell_bg, attr, cell_w);
+                            if (w == 0 && out_cp == cp && used > first)
+                                set_cell_tail(g, r, content_x + sc, line + i + first, used - first);
                         }
                     }
 
                     visual += width;
                     i += used;
-                    rune_col++;
+                    rune_col += nr;
                 }
 
                 /* Clear remaining line columns (draw secondary cursor if at EOL) */
@@ -345,11 +361,12 @@ static void render_paint_view(editor_t *ed, const view_t *v, grid_t *g,
 
                     while (i < b_end && visual < text_cols) {
                         uint32_t cp = 0;
-                        size_t used = tam_utf8_decode(line + i, len - i, &cp);
+                        size_t nr = 0;
+                        int width = 0;
+                        size_t used = edit_cluster_at(line, len, i, visual, tabsize, &cp, &nr, &width);
                         if (used == 0) break;
-
-                        int width = (cp == '\t') ? (tabsize - (visual % tabsize)) :
-                                    ((cp < 0x20 || cp == 0x7F) ? 1 : tam_uni_width(cp));
+                        size_t first = tam_utf8_seq_len((unsigned char)line[i]);
+                        if (first == 0 || first > used) first = used;
 
                         uint16_t attr = def_style.attr;
                         uint32_t cell_fg = def_style.fg;
@@ -379,12 +396,14 @@ static void render_paint_view(editor_t *ed, const view_t *v, grid_t *g,
                                                       ? ' ' : (w == 0 ? cp : ' ');
                                 uint8_t cell_w = (width == 2 && w == 1) ? 0 : (uint8_t)width;
                                 set_cell(g, r_sub, content_x + sc, out_cp, cell_fg, cell_bg, attr, cell_w);
+                                if (w == 0 && out_cp == cp && used > first)
+                                    set_cell_tail(g, r_sub, content_x + sc, line + i + first, used - first);
                             }
                         }
 
                         visual += width;
                         i += used;
-                        rune_col++;
+                        rune_col += nr;
                     }
 
                     bool eol_cur = (sub + 1 == sublines && is_extra_cursor_at(v, line_idx, rune_col));
@@ -632,6 +651,7 @@ void render_draw(renderer_t *ren, editor_t *ed, tam_tty_t *tty)
         ren->back.cells[i].bg        = def_style.bg;
         ren->back.cells[i].attr      = ATTR_NONE;
         ren->back.cells[i].width     = 1;
+        ren->back.cells[i].tail_len  = 0;
     }
 
     /* 2. Check Tab Bar */
@@ -683,6 +703,8 @@ void render_draw(renderer_t *ren, editor_t *ed, tam_tty_t *tty)
 
             if (ren->force_redraw ||
                 b->codepoint != f->codepoint ||
+                b->tail_len != f->tail_len ||
+                memcmp(b->tail, f->tail, b->tail_len) != 0 ||
                 b->fg != f->fg ||
                 b->bg != f->bg ||
                 b->attr != f->attr ||
@@ -697,6 +719,8 @@ void render_draw(renderer_t *ren, editor_t *ed, tam_tty_t *tty)
 
                     if (!ren->force_redraw &&
                         b->codepoint == f->codepoint &&
+                        b->tail_len == f->tail_len &&
+                        memcmp(b->tail, f->tail, b->tail_len) == 0 &&
                         b->fg == f->fg &&
                         b->bg == f->bg &&
                         b->attr == f->attr &&
@@ -754,6 +778,8 @@ void render_draw(renderer_t *ren, editor_t *ed, tam_tty_t *tty)
                         char utf8[4];
                         size_t n = tam_utf8_encode(b->codepoint, utf8);
                         out = tam_str_cat_len(out, utf8, n);
+                        if (b->tail_len > 0)
+                            out = tam_str_cat_len(out, b->tail, b->tail_len);
                     }
                     c++;
                 }

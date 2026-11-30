@@ -226,6 +226,18 @@ static void cursor_move_single(editor_t *ed, long dx, long dy, bool select)
         }
     }
 
+    /* A single step left or right crosses one whole grapheme cluster. */
+    if ((dx == -1 || dx == 1) && ed->cx_line < ed->doc.count) {
+        const char *line = ed->doc.lines[ed->cx_line];
+        size_t len = ed->doc.lens[ed->cx_line];
+        if (dx < 0 && ed->cx_col > 0) {
+            dx = -(long)(ed->cx_col - edit_cluster_start(line, len, ed->cx_col));
+        } else if (dx > 0) {
+            size_t end = edit_cluster_end(line, len, ed->cx_col);
+            if (end > ed->cx_col) dx = (long)(end - ed->cx_col);
+        }
+    }
+
     if (dx != 0) {
         long col = (long)ed->cx_col + dx;
         if (col < 0) {

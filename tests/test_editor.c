@@ -194,6 +194,59 @@ static void test_utf8_edit(void)
     printf("  [PASS] test_utf8_edit\n");
 }
 
+static void test_grapheme_clusters(void)
+{
+    editor_t ed;
+    editor_init(&ed);
+
+    /* a, e + combining acute, a flag (two regional indicators), b */
+    const uint32_t cps[] = {'a', 'e', 0x0301, 0x1F1E8, 0x1F1E6, 'b'};
+    for (size_t k = 0; k < sizeof cps / sizeof cps[0]; k++)
+        editor_insert_codepoint(&ed, cps[k]);
+    const char *line = ed.doc.lines[0];
+    size_t len = ed.doc.lens[0];
+    CHECK(ed.cx_col == 6);
+    CHECK(edit_line_runes(line, len) == 6);
+
+    /* Widths come from whole clusters: 1 + 1 + 2 + 1. */
+    CHECK(edit_visual_col(line, len, 6, 8) == 5);
+    CHECK(edit_visual_col(line, len, 3, 8) == 2);
+    CHECK(edit_visual_to_rune(line, len, 4, 8) == 5);
+
+    /* Boundaries: e+acute is columns 1-3, the flag 3-5. */
+    CHECK(edit_cluster_end(line, len, 1) == 3);
+    CHECK(edit_cluster_end(line, len, 3) == 5);
+    CHECK(edit_cluster_start(line, len, 5) == 3);
+    CHECK(edit_cluster_start(line, len, 3) == 1);
+
+    /* Left steps over b, then the flag, then e+acute, as units. */
+    cursor_move(&ed, -1, 0, false);
+    CHECK(ed.cx_col == 5);
+    cursor_move(&ed, -1, 0, false);
+    CHECK(ed.cx_col == 3);
+    cursor_move(&ed, -1, 0, false);
+    CHECK(ed.cx_col == 1);
+    cursor_move(&ed, 1, 0, false);
+    CHECK(ed.cx_col == 3);
+
+    /* Delete at 1 removes e and its accent together. */
+    cursor_move(&ed, -1, 0, false);
+    editor_delete(&ed);
+    CHECK(ed.cx_col == 1);
+    CHECK(edit_line_runes(ed.doc.lines[0], ed.doc.lens[0]) == 4);
+
+    /* Backspace after the flag removes both regional indicators. */
+    cursor_move(&ed, 1, 0, false);
+    CHECK(ed.cx_col == 3);
+    editor_backspace(&ed);
+    CHECK(ed.cx_col == 1);
+    CHECK(ed.doc.lens[0] == 2);
+    CHECK(memcmp(ed.doc.lines[0], "ab", 2) == 0);
+
+    editor_free(&ed);
+    printf("  [PASS] test_grapheme_clusters\n");
+}
+
 static void test_newline_and_join(void)
 {
     editor_t ed;
@@ -592,6 +645,7 @@ int main(void)
     test_missing_file();
     test_insert_and_backspace();
     test_utf8_edit();
+    test_grapheme_clusters();
     test_newline_and_join();
     test_visual_columns();
     test_tabmovement_utf8();

@@ -280,6 +280,77 @@ size_t edit_line_runes(const char *line, size_t len)
     return runes;
 }
 
+/* One display unit at line[i..len): an extended grapheme cluster (UAX #29),
+ * or a tab or C0/DEL control on its own. Returns its bytes and sets *cp to
+ * its first code point, *runes to the code points in it and *cells to its
+ * width at visual column vx. Cursor columns stay counted in code points;
+ * clusters decide where the cursor may stop and how wide text is. */
+size_t edit_cluster_at(const char *line, size_t len, size_t i, int vx,
+                       int tabsize, uint32_t *cp, size_t *runes, int *cells)
+{
+    uint32_t c = 0;
+    size_t used = tam_utf8_decode(line + i, len - i, &c);
+    if (cp != NULL) *cp = c;
+    if (used == 0) {
+        if (runes != NULL) *runes = 0;
+        if (cells != NULL) *cells = 0;
+        return 0;
+    }
+    if (c == '\t' || c < 0x20 || c == 0x7F) {
+        if (runes != NULL) *runes = 1;
+        if (cells != NULL) {
+            if (tabsize <= 0) tabsize = 4;
+            *cells = c == '\t' ? tabsize - (vx % tabsize) : 1;
+        }
+        return used;
+    }
+    size_t n = tam_uni_grapheme_next(line + i, len - i);
+    if (n < used) n = used;
+    if (runes != NULL) {
+        size_t r = 0;
+        for (size_t k = 0; k < n;) {
+            uint32_t d;
+            size_t u = tam_utf8_decode(line + i + k, n - k, &d);
+            if (u == 0) break;
+            k += u;
+            r++;
+        }
+        *runes = r;
+    }
+    if (cells != NULL) *cells = tam_uni_cluster_width(line + i, n);
+    return n;
+}
+
+/* The code-point column of the cluster boundary after col (or the line's
+ * length in code points). */
+size_t edit_cluster_end(const char *line, size_t len, size_t col)
+{
+    size_t i = 0, r = 0;
+    while (i < len) {
+        size_t nr = 0;
+        size_t used = edit_cluster_at(line, len, i, 0, 4, NULL, &nr, NULL);
+        if (used == 0) break;
+        i += used;
+        r += nr;
+        if (r > col) return r;
+    }
+    return r;
+}
+
+/* The code-point column of the cluster boundary before col (0 at most). */
+size_t edit_cluster_start(const char *line, size_t len, size_t col)
+{
+    size_t i = 0, r = 0;
+    while (i < len) {
+        size_t nr = 0;
+        size_t used = edit_cluster_at(line, len, i, 0, 4, NULL, &nr, NULL);
+        if (used == 0 || r + nr >= col) break;
+        i += used;
+        r += nr;
+    }
+    return r;
+}
+
 size_t edit_rune_to_byte(const char *line, size_t len, size_t col)
 {
     size_t i = 0;
@@ -300,18 +371,13 @@ int edit_visual_col(const char *line, size_t len, size_t col, int tabsize)
     int cells = 0;
     size_t i = 0;
     while (i < len && col > 0) {
-        uint32_t cp;
-        size_t used = tam_utf8_decode(line + i, len - i, &cp);
-        if (used == 0) break;
-
-        if (cp == '\t') {
-            cells += tabsize - (cells % tabsize);
-        } else {
-            cells += tam_uni_width(cp);
-        }
-
+        size_t nr = 0;
+        int cw = 0;
+        size_t used = edit_cluster_at(line, len, i, cells, tabsize, NULL, &nr, &cw);
+        if (used == 0 || nr > col) break;
+        cells += cw;
         i += used;
-        col--;
+        col -= nr;
     }
     return cells;
 }
@@ -323,18 +389,15 @@ size_t edit_visual_to_rune(const char *line, size_t len, int cells, int tabsize)
     size_t i = 0;
     size_t col = 0;
     while (i < len && visual < cells) {
-        uint32_t cp;
-        size_t used = tam_utf8_decode(line + i, len - i, &cp);
+        size_t nr = 0;
+        int width = 0;
+        size_t used = edit_cluster_at(line, len, i, visual, tabsize, NULL, &nr, &width);
         if (used == 0) break;
-
-        int width = cp == '\t'
-                        ? tabsize - (visual % tabsize)
-                        : tam_uni_width(cp);
 
         if (visual + width > cells) break;
         visual += width;
         i += used;
-        col++;
+        col += nr;
     }
     return col;
 }
@@ -356,11 +419,10 @@ size_t edit_softwrap_line_sublines(const char *line, size_t len, int width,
 
     while (i < len) {
         uint32_t cp = 0;
-        size_t used = tam_utf8_decode(line + i, len - i, &cp);
+        size_t nr = 0;
+        int cw = 0;
+        size_t used = edit_cluster_at(line, len, i, vx, tabsize, &cp, &nr, &cw);
         if (used == 0) break;
-
-        int cw = (cp == '\t') ? (tabsize - (vx % tabsize)) :
-                 ((cp < 0x20 || cp == 0x7F) ? 1 : tam_uni_width(cp));
 
         if (vx + cw > width && vx > 0) {
             if (wordwrap && last_word_end > 0 && last_word_end < i) {
@@ -407,11 +469,10 @@ void edit_softwrap_loc_to_vloc(const char *line, size_t len, size_t rune_col,
 
     while (i < len) {
         uint32_t cp = 0;
-        size_t used = tam_utf8_decode(line + i, len - i, &cp);
+        size_t nr = 0;
+        int cw = 0;
+        size_t used = edit_cluster_at(line, len, i, vx, tabsize, &cp, &nr, &cw);
         if (used == 0) break;
-
-        int cw = (cp == '\t') ? (tabsize - (vx % tabsize)) :
-                 ((cp < 0x20 || cp == 0x7F) ? 1 : tam_uni_width(cp));
 
         if (vx + cw > width && vx > 0) {
             if (wordwrap && last_word_end > 0 && last_word_end < i) {
@@ -431,7 +492,7 @@ void edit_softwrap_loc_to_vloc(const char *line, size_t len, size_t rune_col,
             }
         }
 
-        if (cur_rune == rune_col) {
+        if (rune_col >= cur_rune && rune_col < cur_rune + nr) {
             ans_subline = subline;
             ans_vx = vx;
             have_ans = true;
@@ -441,7 +502,7 @@ void edit_softwrap_loc_to_vloc(const char *line, size_t len, size_t rune_col,
         if (isspace((unsigned char)cp) || cp == '-' || cp == '_' ||
             cp == '/' || cp == '\\') {
             last_word_end = i + used;
-            last_word_rune = cur_rune + 1;
+            last_word_rune = cur_rune + nr;
         }
 
         if (have_ans && last_word_rune > rune_col) {
@@ -450,7 +511,7 @@ void edit_softwrap_loc_to_vloc(const char *line, size_t len, size_t rune_col,
 
         vx += cw;
         i += used;
-        cur_rune++;
+        cur_rune += nr;
     }
 
     if (!have_ans) {
@@ -484,11 +545,10 @@ size_t edit_softwrap_vloc_to_rune(const char *line, size_t len, int target_subli
         }
 
         uint32_t cp = 0;
-        size_t used = tam_utf8_decode(line + i, len - i, &cp);
+        size_t nr = 0;
+        int cw = 0;
+        size_t used = edit_cluster_at(line, len, i, vx, tabsize, &cp, &nr, &cw);
         if (used == 0) break;
-
-        int cw = (cp == '\t') ? (tabsize - (vx % tabsize)) :
-                 ((cp < 0x20 || cp == 0x7F) ? 1 : tam_uni_width(cp));
 
         if (vx + cw > width && vx > 0) {
             if (wordwrap && last_word_end > 0 && last_word_end < i) {
@@ -526,12 +586,12 @@ size_t edit_softwrap_vloc_to_rune(const char *line, size_t len, int target_subli
         if (isspace((unsigned char)cp) || cp == '-' || cp == '_' ||
             cp == '/' || cp == '\\') {
             last_word_end = i + used;
-            last_word_rune = cur_rune + 1;
+            last_word_rune = cur_rune + nr;
         }
 
         vx += cw;
         i += used;
-        cur_rune++;
+        cur_rune += nr;
     }
 
     return cur_rune;
@@ -1363,12 +1423,13 @@ static void insert_codepoint_single(editor_t *ed, uint32_t cp)
         if (ed->cx_col < runes) {
             char *line = ed->doc.lines[ed->cx_line];
             size_t len = ed->doc.lens[ed->cx_line];
+            size_t end = edit_cluster_end(line, len, ed->cx_col);
             size_t from = edit_rune_to_byte(line, len, ed->cx_col);
-            size_t to = edit_rune_to_byte(line, len, ed->cx_col + 1);
+            size_t to = edit_rune_to_byte(line, len, end);
             undo_begin_group(ed);
             opened_grp = true;
             undo_record_remove(ed, ed->cx_line, ed->cx_col, line + from, to - from);
-            editor_raw_remove(ed, ed->cx_line, ed->cx_col, 1);
+            editor_raw_remove(ed, ed->cx_line, ed->cx_col, end - ed->cx_col);
         }
     }
 
@@ -1482,14 +1543,16 @@ static void backspace_single(editor_t *ed)
             }
         }
 
-        size_t from = edit_rune_to_byte(line, len, ed->cx_col - 1);
+        /* Remove the whole grapheme cluster before the cursor. */
+        size_t start = edit_cluster_start(line, len, ed->cx_col);
+        size_t from = edit_rune_to_byte(line, len, start);
         size_t to   = edit_rune_to_byte(line, len, ed->cx_col);
 
-        undo_record_remove(ed, ed->cx_line, ed->cx_col - 1, line + from, to - from);
+        undo_record_remove(ed, ed->cx_line, start, line + from, to - from);
         undo_clear_redo(ed);
 
-        editor_raw_remove(ed, ed->cx_line, ed->cx_col - 1, 1);
-        ed->cx_col--;
+        editor_raw_remove(ed, ed->cx_line, start, ed->cx_col - start);
+        ed->cx_col = start;
         ed->goal_col = ed->cx_col;
         return;
     }
@@ -1558,13 +1621,15 @@ static void delete_single(editor_t *ed)
     if (ed->cx_col < runes) {
         char *line = ed->doc.lines[ed->cx_line];
         size_t len = ed->doc.lens[ed->cx_line];
+        /* Remove the whole grapheme cluster at the cursor. */
+        size_t end  = edit_cluster_end(line, len, ed->cx_col);
         size_t from = edit_rune_to_byte(line, len, ed->cx_col);
-        size_t to   = edit_rune_to_byte(line, len, ed->cx_col + 1);
+        size_t to   = edit_rune_to_byte(line, len, end);
 
         undo_record_remove(ed, ed->cx_line, ed->cx_col, line + from, to - from);
         undo_clear_redo(ed);
 
-        editor_raw_remove(ed, ed->cx_line, ed->cx_col, 1);
+        editor_raw_remove(ed, ed->cx_line, ed->cx_col, end - ed->cx_col);
         return;
     }
 
