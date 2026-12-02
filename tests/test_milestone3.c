@@ -134,6 +134,18 @@ static void test_filetype_detection(void)
     d = syntax_detect("script_no_ext", NULL, py_lines, py_lens, 2, 100);
     CHECK(d != NULL && strcmp(d->filetype, "python") == 0);
 
+    /* Bare rc and *.rc files detect as shell (e.g. Tamlinux bash/tamlinux rc) */
+    d = syntax_detect("rc", NULL, c_lines, c_lens, 1, 100);
+    CHECK(d != NULL && strcmp(d->filetype, "shell") == 0);
+    d = syntax_detect("/home/fred/.config/bash/tamlinux/rc", NULL, c_lines, c_lens, 1, 100);
+    CHECK(d != NULL && strcmp(d->filetype, "shell") == 0);
+    d = syntax_detect("foo.rc", NULL, c_lines, c_lens, 1, 100);
+    CHECK(d != NULL && strcmp(d->filetype, "shell") == 0);
+
+    /* vimrc must not be stolen by the shell rc pattern */
+    d = syntax_detect("foo/vimrc", NULL, c_lines, c_lens, 1, 100);
+    CHECK(d == NULL || strcmp(d->filetype, "shell") != 0);
+
     /* Detectlimit + unknown fallback */
     d = syntax_detect("unknown_blob", NULL, (const char *const[]){"plain text"}, (size_t[]){10}, 1, 10);
     CHECK(d == NULL || strcmp(d->filetype, "unknown") == 0);

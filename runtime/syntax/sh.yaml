@@ -17,13 +17,14 @@ filetype: shell
 # * Pkgfile
 # * pkgmk.conf
 # * rc.conf
+# * rc (bare rc files, e.g. ~/.config/bash/tamlinux/rc) and *.rc
 # * PKGBUILD (Arch Linux build scripts)
 # * APKBUILD
 #
 # Fix command (fc) files:
 # * bash-fc. (followed by a random string)
 detect:
-    filename: "(\\.(sh|bash|ash|ebuild)$|(\\.bash(rc|_aliases|_functions|_profile)|\\.?profile|Pkgfile|pkgmk\\.conf|rc\\.conf|PKGBUILD|APKBUILD)$|bash-fc\\.)"
+    filename: "(\\.(sh|bash|ash|ebuild)$|(\\.bash(rc|_aliases|_functions|_profile)|\\.?profile|Pkgfile|pkgmk\\.conf|rc\\.conf|PKGBUILD|APKBUILD)$|bash-fc\\.|(^|/|\\.)rc$)"
     header: "^#!.*/(env +)?(ba)?(a)?(mk)?sh( |$)"
 
 rules:

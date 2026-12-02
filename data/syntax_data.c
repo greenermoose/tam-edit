@@ -5412,7 +5412,7 @@ const syntax_def_spec_t g_embedded_syntax_defs[] = {
     {"OpenSCAD", "\\.scad$", NULL, NULL, 2023, 10, 369, 4, 12, 0},
     {"scala", "\\.sc(ala)?$|\\.sbt$", NULL, NULL, 2034, 4, 373, 5, 12, 0},
     {"sed", "\\.sed$", "^#!.*bin/(env +)?sed( |$)", NULL, 2038, 6, 378, 0, 12, 0},
-    {"shell", "(\\.(sh|bash|ash|ebuild)$|(\\.bash(rc|_aliases|_functions|_profile)|\\.?profile|Pkgfile|pkgmk\\.conf|rc\\.conf|PKGBUILD|APKBUILD)$|bash-fc\\.)", "^#!.*/(env +)?(ba)?(a)?(mk)?sh( |$)", NULL, 2045, 9, 378, 4, 12, 0},
+    {"shell", "(\\.(sh|bash|ash|ebuild)$|(\\.bash(rc|_aliases|_functions|_profile)|\\.?profile|Pkgfile|pkgmk\\.conf|rc\\.conf|PKGBUILD|APKBUILD)$|bash-fc\\.|(^|/|\\.)rc$)", "^#!.*/(env +)?(ba)?(a)?(mk)?sh( |$)", NULL, 2045, 9, 378, 4, 12, 0},
     {"salt", "\\.sls$", NULL, NULL, 2054, 9, 382, 0, 12, 0},
     {"smalltalk", "\\.(st|sources|changes)$", NULL, NULL, 2065, 14, 384, 4, 12, 0},
     {"solidity", "\\.sol$", NULL, NULL, 2081, 14, 388, 4, 12, 0},
