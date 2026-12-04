@@ -1,0 +1,43 @@
+W14 LUAJIT COMPARISON BENCHMARK
+
+Date: 2026-12-04
+AI harness: codex 0.174.0
+AI model: gpt-6.1-terra
+Commits: this commit
+Continues: W13
+
+GUIDANCE
+
+  Fred: "Take the next ready slice, E02: assess whether
+  tam-edit/tools/bench_compare.py is still needed. If it is, port it to
+  LuaJIT and preserve its timing, VmHWM, PTY, optional Micro, deadline and
+  cleanup behavior. If it is obsolete, retire it only after checking
+  current callers and recovery references. Capture baseline and
+  replacement results through the normal entry point."
+
+DONE
+
+  - Kept the informational comparison: P3 retains the performance
+    targets and measurements. No install, recovery or current procedure
+    caller was found; run directly from the checkout. Original source:
+    git show e55ad5698e1c4983346b523cc75988780e538197:tools/bench_compare.py
+  - Baseline at e55ad5698e1c4983346b523cc75988780e538197, direct Python
+    entry with Micro absent from PATH: exit 0; startup 2.25/3.34 ms,
+    key 0.07/0.04 ms, VmHWM 4.83 MB, binary 1.81 MB.
+  - Lua direct entry with Micro absent: exit 0; startup 2.47/4.05 ms,
+    key 0.07/0.06 ms, VmHWM 4.84 MB, binary 1.81 MB. Timings vary.
+  - Both entries passed with a controlled editor standing in for Micro,
+    printing both optional rows. Lua also bounded and killed a stalled
+    stand-in; no benchmark temporary directories or child remained.
+  - PTY child errors now clean up the child and temporary directory.
+
+FAILED
+
+  Installed Micro exited early on both baseline and replacement, causing
+  a PTY read error, including with an isolated home. Real Micro comparison
+  remains unverified; the stand-in proves only dispatch and output.
+
+HANDOFF
+
+  Investigate the installed Micro failure before claiming real-Micro
+  parity. The standalone benchmark remains informational.
