@@ -2,6 +2,8 @@ local ffi = require('ffi')
 ffi.cdef[[
 typedef long ssize_t; typedef unsigned long size_t;
 struct pollfd { int fd; short events; short revents; };
+struct winsize { unsigned short ws_row, ws_col, ws_xpixel, ws_ypixel; };
+struct timespec { long tv_sec, tv_nsec; }; int clock_gettime(int, struct timespec *);
 int forkpty(int *, char *, void *, void *); int fork(void);
 int execv(const char *, char *const[]); int dup2(int,int); int close(int);
 ssize_t read(int, void *, size_t); ssize_t write(int, const void *, size_t);
@@ -37,16 +39,24 @@ local function env(extra)
 end
 local function spawn(args, extra)
     local fd = ffi.new('int[1]'); local a, keep = argv(args)
-    local pid = C.forkpty(fd, nil, nil, nil); assert(pid >= 0, 'forkpty failed')
+    local size = ffi.new('struct winsize', {24, 80, 0, 0})
+    local pid = C.forkpty(fd, nil, nil, size); assert(pid >= 0, 'forkpty failed')
     if pid == 0 then env(extra); C.execv(a[0], a); C._exit(127) end
     child, master = pid, fd[0]
 end
 local function drain(ms)
     local p = ffi.new('struct pollfd[1]'); p[0].fd = master; p[0].events = 1
-    local out, buf = {}, ffi.new('char[65536]')
+    local out, buf, total = {}, ffi.new('char[65536]'), 0
+    local clock = ffi.new('struct timespec[1]')
+    assert(C.clock_gettime(1, clock) == 0)
+    local deadline = tonumber(clock[0].tv_sec) + tonumber(clock[0].tv_nsec) / 1e9 + 3
     while C.poll(p, 1, ms or 150) > 0 do
         local n = tonumber(C.read(master, buf, 65536)); if n <= 0 then break end
+        total = total + n; assert(total <= 4 * 1024 * 1024, 'PTY output limit exceeded')
         out[#out+1] = ffi.string(buf,n)
+        assert(C.clock_gettime(1, clock) == 0)
+        assert(tonumber(clock[0].tv_sec) + tonumber(clock[0].tv_nsec) / 1e9 < deadline,
+            'PTY output did not become idle')
     end
     return table.concat(out)
 end

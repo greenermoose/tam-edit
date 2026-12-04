@@ -18,7 +18,8 @@ DONE
 
   - Ported the eleven checks, including cursor positions, clipboard and
     split paste, to LuaJIT. Each run uses a temporary home and PTY; failed
-    runs kill their child and remove the temporary directory.
+    runs kill their child and remove the temporary directory. The PTY is
+    80 columns wide; output and drain time are bounded.
   - At a408b084ac9b6e110dde32853969fd189a5b5d8d, make test-pty exited 0
     with all eleven checks passing. Installed libtam was 0.24.2.
   - The replacement make test-pty exited 0 with all eleven checks passing
