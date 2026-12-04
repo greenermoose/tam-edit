@@ -1,0 +1,41 @@
+W15 MICRO CONTROLLING TERMINAL
+
+Date: 2026-12-04
+AI harness: codex 0.174.0
+AI model: gpt-6.1-terra
+Commits: this commit
+Continues: W14
+
+GUIDANCE
+
+  Fred: "Diagnose that failure by capturing its PTY output, then compare
+  the baseline and replacement with real Micro if possible. Preserve the
+  existing deadlines and cleanup."
+
+DONE
+
+  - Micro 2.0.15 (6a62575b) wrote "open /dev/tty: no such device or
+    address" and "Fatal: Micro could not initialize a Screen." to the
+    PTY. The benchmark child had no controlling terminal.
+  - Child now creates a session and acquires its slave as controlling
+    terminal. Existing read, write and wait deadlines and cleanup remain.
+  - Baseline e55ad5698e1c4983346b523cc75988780e538197 was extracted via
+    git show to /tmp/tam-edit-bench-baseline.py. A scratch copy added only
+    preexec_fn=lambda: (os.setsid(), fcntl.ioctl(0, termios.TIOCSCTTY, 0)).
+    python3 /tmp/tam-edit-bench-baseline-ctty.py passed with real Micro:
+    startup 6.97 ms, key 0.07 ms, 10k VmHWM 30.71 MB, key 0.05 ms.
+  - luajit tools/bench_compare.lua passed with real Micro: startup 5.61
+    ms, key 0.07 ms, 10k VmHWM 30.71 MB, key 0.05 ms. Values vary.
+  - A PATH without Micro passed; a Micro stand-in sleeping 30 seconds
+    returned within the existing deadlines and was reaped. No benchmark
+    child or generated benchmark directory remained.
+
+FAILED
+
+  Unmodified Python and Lua entries both failed under the same no-tty
+  environment. The baseline comparison needs the scratch terminal setup
+  above; it is not an unmodified baseline pass.
+
+HANDOFF
+
+  Keep the benchmark informational. Continue the remaining migration.

@@ -12,6 +12,7 @@ ssize_t read(int,void *,size_t); ssize_t write(int,const void *,size_t);
 int poll(struct pollfd *,unsigned long,int); int clock_gettime(int,struct timespec *);
 int usleep(unsigned int); int waitpid(int,int *,int); int kill(int,int);
 int setenv(const char *,const char *,int); int access(const char *,int);
+int setsid(void); int ioctl(int, unsigned long, ...);
 char *mkdtemp(char *); void _exit(int);
 ]]
 local C = ffi.C
@@ -42,6 +43,7 @@ local function measure(cmd, path)
     local start=now(); child=C.fork()
     if child < 0 then child=nil; C.close(s[0]); error('fork failed') end
     if child == 0 then
+        if C.setsid() < 0 or C.ioctl(s[0], 0x540e, ffi.cast('int', 0)) < 0 then C._exit(126) end
         C.dup2(s[0],0); C.dup2(s[0],1); C.dup2(s[0],2)
         C.close(m[0]); C.close(s[0]); C.setenv('TERM','xterm-256color',1)
         C.setenv('TAM_EDIT_CONFIG_HOME',root..'/cfg',1)
