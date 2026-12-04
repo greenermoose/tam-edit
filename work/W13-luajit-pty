@@ -1,0 +1,37 @@
+W13 LUAJIT PTY CHECKS
+
+Date: 2026-12-04
+AI harness: codex 0.174.0
+AI model: gpt-6.1-terra
+Commits: this commit
+
+GUIDANCE
+
+  Fred: "Continue the Tamlinux Python-to-LuaJIT migration. Read the full
+  [redacted: workstation instructions], the workspace and owning repository instructions,
+  and [redacted: private plan]. Refresh the
+  inventory and claims, capture the existing tam-edit make test-pty result,
+  then port all eleven checks to LuaJIT and verify them through the same
+  target. Preserve failing assertions and diagnose any baseline failures."
+
+DONE
+
+  - Ported the eleven checks, including cursor positions, clipboard and
+    split paste, to LuaJIT. Each run uses a temporary home and PTY; failed
+    runs kill their child and remove the temporary directory.
+  - At a408b084ac9b6e110dde32853969fd189a5b5d8d, make test-pty exited 0
+    with all eleven checks passing. Installed libtam was 0.24.2.
+  - The replacement make test-pty exited 0 with all eleven checks passing
+    against the same installed libtam. The old script is available with
+    git show a408b084:tests/test_pty_smoke.py. Its only current caller was
+    the Make target; no recovery or procedure caller was found.
+
+FAILED
+
+  Nothing. The historical split-paste failure did not reproduce; this
+  comparison does not identify what fixed it.
+
+HANDOFF
+
+  Continue the remaining Python migration, including the comparison
+  benchmark. The old PTY script remains in Git history.
