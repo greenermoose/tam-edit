@@ -1,6 +1,7 @@
 # P5: Post-v1 extensions (deferred)
 
-- **Status:** not started (deferred until Fred chooses a direction)
+- **Status:** deferred until Fred chooses a direction. Grapheme clusters landed
+  in 1.3.0
 - **Versions:** 1.3.0+ / 2.0.0 (unassigned)
 
 ## Goal

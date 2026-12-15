@@ -3,7 +3,7 @@
 `tam-edit` is Tamlinux's native C17 terminal text editor reproducing
 micro's core editing experience while linking only `libtam` and libc.
 
-- **Current version:** `1.3.2` (branch `dev`)
+- **Current version:** `1.3.3` (branch `dev`)
 - **Progress:** 4 of 5 phases done (P1–P4 done; P5 deferred on Fred's word)
 - **Versioning:** Semantic versioning; pre-1.0 minor versions marked
   migration milestones through `1.0.0` parity gate, post-1.0 minor adds
@@ -67,7 +67,9 @@ Fred decided these on 2026-11-12 (and provenance on 2026-11-17):
 
 | Version | Milestone | Status |
 | --- | --- | --- |
-| **TBD** | Optional extensions: plugin path, terminfo reader, full grapheme clusters (only on Fred's word) | Deferred |
+| **1.3.0** | Edit and draw by grapheme cluster | Done (2026-11-30) |
+| **1.3.1–1.3.3** | JSONC config, strict number parsing, benchmark terminal fix | Done (2026-12-04) |
+| **TBD** | Optional extensions: plugin path, terminfo reader (only on Fred's word) | Deferred |
 
 ## How a milestone is done
 
