@@ -1,6 +1,6 @@
 CC ?= cc
 PKG_CONFIG ?= pkg-config
-LUAJIT ?= luajit
+LUA ?= lua
 
 CFLAGS ?= -O2 -Wall -Wextra -Wpedantic
 override CFLAGS += -std=c17 -g -Isrc -Idata -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE \
@@ -72,7 +72,7 @@ test-asan: $(TEST_ASAN_BIN)
 	$(abspath $(TEST_ASAN_BIN))
 
 test-pty: $(BIN)
-	$(LUAJIT) tests/test_pty_smoke.lua
+	$(LUA) tests/test_pty_smoke.lua
 
 FUZZ_CFLAGS = $(CFLAGS) -fsanitize=address,undefined $(LIBTAM_CFLAGS)
 fuzz: $(CORE_SRCS) $(DATA_SRCS) | $(BUILD)

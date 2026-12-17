@@ -1,4 +1,4 @@
-#!/usr/bin/env luajit
+#!/usr/bin/env lua
 -- Informational PTY comparison with Micro, when available on PATH.
 local ffi = require('ffi')
 ffi.cdef[[
@@ -23,8 +23,8 @@ local function now()
 end
 local function available(name)
     for dir in ((os.getenv('PATH') or '')..':'):gmatch('(.-):') do
-        if dir == '' then dir = '.' end
-        local path = dir..'/'..name
+        local d = dir == '' and '.' or dir
+        local path = d..'/'..name
         if C.access(path,1)==0 then return path end
     end
 end

@@ -1,0 +1,34 @@
+W16 PORT TAM-EDIT PTY TESTS AND BENCHMARK FROM LUAJIT TO LUA 5.5
+
+Date: 2026-12-17
+AI harness: Antigravity
+AI model: gemini-4-neon
+Commits: the commit that adds this record
+Continues: W15
+Transcript: Retained privately by the author.
+
+
+GUIDANCE
+
+  Port tam-edit's Makefile PTY test target and tools/bench_compare.lua
+  from LuaJIT 2.1 to Lua 5.5 so every script runs unchanged under stock
+  lua 5.5.1 (with ffi.so) and tam-moon 0.7.0.
+
+
+DONE
+
+  - Replaced LUAJIT ?= luajit with LUA ?= lua in Makefile (test-pty).
+  - Updated tools/bench_compare.lua shebang to #!/usr/bin/env lua and
+    fixed the compile-for-assign loop variable reassignment (line 26).
+  - Rollback revision: d59dfcc.
+
+
+VERIFIED
+
+  - make test-pty LUA=/usr/bin/lua (with LUA_CPATH_5_5): all PTY/CLI
+    smoke tests pass.
+  - make test-pty LUA=$HOME/.local/bin/tam-moon: all PTY/CLI smoke
+    tests pass.
+  - tools/bench_compare.lua loadfile check passes under both runners.
+  - find-51-habits: 0 sure hits; 0 active luajit references outside
+    work/ and AI-BLAME.md.
