@@ -1,19 +1,15 @@
 PLANS
 
-This folder holds one plan per work phase of this repository's project.
-A phase covers a range of versions; ROADMAP.md lists the milestones and
-their version numbers, and each plan says how to reach them.
+This folder holds phase plans and supporting plans. ROADMAP.md lists
+ordered phases, their milestones, and the plan for each phase.
 
 
 NAMING
 
-  P<n>-<name>.md, numbered in the order the phases run, for example
-  P1-foundation.md for 0.0.x. IN THIS REPOSITORY, below, lists the
-  plans with their version ranges.
-
-  Numbers are never reused. A new phase gets the next number, even when
-  it runs between two existing ones; its version range says where it
-  fits.
+  Roadmap phases use PH01, PH02, and so on in milestone order. Plan
+  files use P01-<name>.md, P02-<name>.md, and so on. Use at least two
+  digits in both identifiers. A plan keeps its number when the roadmap
+  order changes. Assign new plans the next unused number.
 
 
 WHAT A PLAN HOLDS
@@ -42,8 +38,8 @@ KEEPING PLANS CURRENT
 
 IN THIS REPOSITORY
 
-  P1-c17-foundation.md     0.0.1 to 0.1.0: C17 scaffold and usable editor
-  P2-views-and-syntax.md   0.2.0 to 0.3.0: splits, tabs, INI, syntax
-  P3-parity-and-v1.md      0.4.0 to 1.0.0: full editing, audit, v1.0.0
-  P4-libtam-and-polish.md  1.0.4 to 1.2.0: R1 fixes, keys, libtam
-  P5-post-v1-extensions.md 1.3.0+: deferred post-v1 extensions
+  PH01 / P01-c17-foundation.md     0.0.1 to 0.1.0: C17 scaffold and usable editor
+  PH02 / P02-views-and-syntax.md   0.2.0 to 0.3.0: splits, tabs, INI, syntax
+  PH03 / P03-parity-and-v1.md      0.4.0 to 1.0.0: full editing, audit, v1.0.0
+  PH04 / P04-libtam-and-polish.md  1.0.4 to 1.2.0: R1 fixes, keys, libtam
+  PH05 / P05-post-v1-extensions.md 1.3.0+: deferred post-v1 extensions

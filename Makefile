@@ -1,6 +1,12 @@
 CC ?= cc
 PKG_CONFIG ?= pkg-config
 LUA ?= lua
+TIMING ?= 1
+export TIMING
+
+MAKE_TIMER  := $(if $(wildcard $(CURDIR)/tools/make-timer.lua),$(LUA) $(CURDIR)/tools/make-timer.lua,)
+RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,)
+RUN_STAGE    = $(if $(MAKE_TIMER),$(MAKE_TIMER) run,sh -c 'shift; exec "$$@"' _)
 
 CFLAGS ?= -O2 -Wall -Wextra -Wpedantic
 override CFLAGS += -std=c17 -g -Isrc -Idata -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE \
@@ -34,9 +40,13 @@ OBJS = $(patsubst src/%.c,$(BUILD)/%.o,$(SRCS))
 DATA_OBJS = $(patsubst data/%.c,$(BUILD)/data_%.o,$(DATA_SRCS))
 TEST_SRCS = $(CORE_SRCS) $(DATA_SRCS) tests/test_editor.c tests/test_milestone1.c tests/test_milestone2.c tests/test_milestone3.c tests/test_milestone4.c tests/test_milestone5.c
 
-.PHONY: all test test-asan test-pty fuzz clean install uninstall check-deps gen-data
+.PHONY: all _all test _test test-asan _test-asan test-pty _test-pty fuzz _fuzz clean _clean install _install uninstall _uninstall check-deps _check-deps gen-data _gen-data
 
-all: $(BIN)
+all:
+	+@$(RUN_SESSION) "tam-edit: all" $(MAKE) --no-print-directory _all
+
+_all:
+	+@$(RUN_STAGE) "Build tam-edit" $(MAKE) --no-print-directory $(BIN)
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -57,7 +67,10 @@ $(BIN): $(OBJS) $(DATA_OBJS) $(LIBTAM_ARCHIVE)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(DATA_OBJS) $(LIBTAM_LIBS) -o $@
 
 gen-data:
-	go run ./tools/gen_runtime_data.go
+	+@$(RUN_SESSION) "tam-edit: gen-data" $(MAKE) --no-print-directory _gen-data
+
+_gen-data:
+	@$(RUN_STAGE) "Generate runtime data" go run ./tools/gen_runtime_data.go
 
 $(TEST_BIN): $(TEST_SRCS) src/editor.h Makefile | $(BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(LIBTAM_CFLAGS) $(TEST_SRCS) $(LIBTAM_LIBS) -o $@
@@ -65,47 +78,80 @@ $(TEST_BIN): $(TEST_SRCS) src/editor.h Makefile | $(BUILD)
 $(TEST_ASAN_BIN): $(TEST_SRCS) src/editor.h Makefile | $(BUILD)
 	$(CC) $(CFLAGS) -fsanitize=address,undefined $(LDFLAGS) $(LIBTAM_CFLAGS) $(TEST_SRCS) $(LIBTAM_LIBS) -o $@
 
-test: $(TEST_BIN)
-	$(abspath $(TEST_BIN))
+test:
+	+@$(RUN_SESSION) "tam-edit: test" $(MAKE) --no-print-directory _test
 
-test-asan: $(TEST_ASAN_BIN)
-	$(abspath $(TEST_ASAN_BIN))
+_test:
+	+@$(RUN_STAGE) "Build unit tests" $(MAKE) --no-print-directory $(TEST_BIN)
+	@$(RUN_STAGE) "Unit tests" $(abspath $(TEST_BIN))
 
-test-pty: $(BIN)
-	$(LUA) tests/test_pty_smoke.lua
+test-asan:
+	+@$(RUN_SESSION) "tam-edit: test-asan" $(MAKE) --no-print-directory _test-asan
+
+_test-asan:
+	+@$(RUN_STAGE) "Build ASan tests" $(MAKE) --no-print-directory $(TEST_ASAN_BIN)
+	@$(RUN_STAGE) "ASan tests" $(abspath $(TEST_ASAN_BIN))
+
+test-pty:
+	+@$(RUN_SESSION) "tam-edit: test-pty" $(MAKE) --no-print-directory _test-pty
+
+_test-pty:
+	+@$(RUN_STAGE) "Build tam-edit" $(MAKE) --no-print-directory $(BIN)
+	@$(RUN_STAGE) "PTY smoke tests" $(LUA) tests/test_pty_smoke.lua
 
 FUZZ_CFLAGS = $(CFLAGS) -fsanitize=address,undefined $(LIBTAM_CFLAGS)
-fuzz: $(CORE_SRCS) $(DATA_SRCS) | $(BUILD)
-	$(CC) $(FUZZ_CFLAGS) tests/fuzz/fuzz_regex.c $(CORE_SRCS) $(DATA_SRCS) $(LIBTAM_LIBS) -o $(BUILD)/fuzz_regex
-	$(CC) $(FUZZ_CFLAGS) tests/fuzz/fuzz_config.c $(CORE_SRCS) $(DATA_SRCS) $(LIBTAM_LIBS) -o $(BUILD)/fuzz_config
-	$(CC) $(FUZZ_CFLAGS) tests/fuzz/fuzz_syntax.c $(CORE_SRCS) $(DATA_SRCS) $(LIBTAM_LIBS) -o $(BUILD)/fuzz_syntax
-	$(CC) $(FUZZ_CFLAGS) tests/fuzz/fuzz_input.c $(CORE_SRCS) $(DATA_SRCS) $(LIBTAM_LIBS) -o $(BUILD)/fuzz_input
-	$(abspath $(BUILD)/fuzz_regex) tests/fuzz/seeds/regex
-	$(abspath $(BUILD)/fuzz_config) tests/fuzz/seeds/config
-	$(abspath $(BUILD)/fuzz_syntax) tests/fuzz/seeds/syntax
-	$(abspath $(BUILD)/fuzz_input) tests/fuzz/seeds/input
-	@echo "tam-edit: all 4 fuzz harnesses passed (ASan+UBSan)"
+fuzz:
+	+@$(RUN_SESSION) "tam-edit: fuzz" $(MAKE) --no-print-directory _fuzz
+
+_fuzz:
+	@$(RUN_STAGE) "Build and run fuzz harnesses" sh -c '\
+		mkdir -p $(BUILD) && \
+		$(CC) $(FUZZ_CFLAGS) tests/fuzz/fuzz_regex.c $(CORE_SRCS) $(DATA_SRCS) $(LIBTAM_LIBS) -o $(BUILD)/fuzz_regex && \
+		$(CC) $(FUZZ_CFLAGS) tests/fuzz/fuzz_config.c $(CORE_SRCS) $(DATA_SRCS) $(LIBTAM_LIBS) -o $(BUILD)/fuzz_config && \
+		$(CC) $(FUZZ_CFLAGS) tests/fuzz/fuzz_syntax.c $(CORE_SRCS) $(DATA_SRCS) $(LIBTAM_LIBS) -o $(BUILD)/fuzz_syntax && \
+		$(CC) $(FUZZ_CFLAGS) tests/fuzz/fuzz_input.c $(CORE_SRCS) $(DATA_SRCS) $(LIBTAM_LIBS) -o $(BUILD)/fuzz_input && \
+		$(abspath $(BUILD)/fuzz_regex) tests/fuzz/seeds/regex && \
+		$(abspath $(BUILD)/fuzz_config) tests/fuzz/seeds/config && \
+		$(abspath $(BUILD)/fuzz_syntax) tests/fuzz/seeds/syntax && \
+		$(abspath $(BUILD)/fuzz_input) tests/fuzz/seeds/input && \
+		echo "tam-edit: all 4 fuzz harnesses passed (ASan+UBSan)"'
 
 # The finished binary must not pull in a shared libtam, ncurses or terminfo.
-check-deps: $(BIN)
-	@if ldd $(BIN) | grep -Eq 'libtam|libncurses|libtinfo|libtcell'; then \
-		echo "tam-edit: unexpected shared dependency" >&2; \
-		ldd $(BIN) >&2; \
-		exit 1; \
-	fi
-	@echo "tam-edit: only the C library is linked"
+check-deps:
+	+@$(RUN_SESSION) "tam-edit: check-deps" $(MAKE) --no-print-directory _check-deps
+
+_check-deps:
+	+@$(RUN_STAGE) "Build tam-edit" $(MAKE) --no-print-directory $(BIN)
+	@$(RUN_STAGE) "Check shared dependencies" sh -c '\
+		if ldd $(BIN) | grep -Eq "libtam|libncurses|libtinfo|libtcell"; then \
+			echo "tam-edit: unexpected shared dependency" >&2; \
+			ldd $(BIN) >&2; \
+			exit 1; \
+		fi; \
+		echo "tam-edit: only the C library is linked"'
 
 clean:
-	rm -rf $(BUILD)
+	+@$(RUN_SESSION) "tam-edit: clean" $(MAKE) --no-print-directory _clean
 
-install: $(BIN)
-	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/share/man/man1 $(DESTDIR)$(PREFIX)/share/applications
-	install -m 755 $(BIN) $(DESTDIR)$(PREFIX)/bin/tam-edit
-	install -m 644 docs/tam-edit.1 $(DESTDIR)$(PREFIX)/share/man/man1/tam-edit.1
-	install -m 644 data/tam-edit.desktop $(DESTDIR)$(PREFIX)/share/applications/tam-edit.desktop
+_clean:
+	@$(RUN_STAGE) "Remove build output" rm -rf $(BUILD)
+
+install:
+	+@$(RUN_SESSION) "tam-edit: install" $(MAKE) --no-print-directory _install
+
+_install:
+	+@$(RUN_STAGE) "Build tam-edit" $(MAKE) --no-print-directory $(BIN)
+	@$(RUN_STAGE) "Install tam-edit" sh -c '\
+		install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/share/man/man1 $(DESTDIR)$(PREFIX)/share/applications && \
+		install -m 755 $(BIN) $(DESTDIR)$(PREFIX)/bin/tam-edit && \
+		install -m 644 docs/tam-edit.1 $(DESTDIR)$(PREFIX)/share/man/man1/tam-edit.1 && \
+		install -m 644 data/tam-edit.desktop $(DESTDIR)$(PREFIX)/share/applications/tam-edit.desktop'
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/tam-edit \
+	+@$(RUN_SESSION) "tam-edit: uninstall" $(MAKE) --no-print-directory _uninstall
+
+_uninstall:
+	@$(RUN_STAGE) "Uninstall tam-edit" rm -f $(DESTDIR)$(PREFIX)/bin/tam-edit \
 		$(DESTDIR)$(PREFIX)/share/man/man1/tam-edit.1 \
 		$(DESTDIR)$(PREFIX)/share/applications/tam-edit.desktop
 

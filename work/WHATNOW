@@ -3,10 +3,16 @@ WHATNOW
 What tam-edit is doing now and what comes next. Read this first; revise
 it at the end of every session (work/README-work).
 
-Updated: 2026-12-17, with W16
+Updated: 2026-12-18, with W17
 
 
 STATE
+
+  Brought tam-edit up to the tam-idol 1.8.1 standard (W17): migrated
+  ROADMAP.md to PH01–PH05 headings and zero-padded plans/P01–P05 files,
+  updated plans/README-plans and README, added tools/make-timer.lua, and
+  wired Makefile targets to the Make script timing standard (TIMING ?= 1).
+  Program VERSION remains 1.3.3.
 
   Ported Makefile (test-pty) and tools/bench_compare.lua from LuaJIT to
   Lua 5.5 (W16); verified under both stock /usr/bin/lua 5.5.1 and
