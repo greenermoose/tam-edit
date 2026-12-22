@@ -136,10 +136,11 @@ static bool run_iconv(const char *to_enc, const char *from_enc,
         size_t out_left = cap - 1 - used;
         size_t res = iconv(cd, &in_ptr, &in_left, &out_ptr, &out_left);
         used = (size_t)(out_ptr - buf);
-        if (res == (size_t)-1) {
-            if (errno == E2BIG) {
-                continue;
-            }
+        if (res == (size_t)-1 && errno == E2BIG) continue;
+        /* A positive count means characters were substituted (musl writes '*'
+         * for a letter the target set lacks), so the text would be damaged. */
+        if (res != 0) {
+            if (res != (size_t)-1) errno = EILSEQ;
             free(in_copy);
             free(buf);
             iconv_close(cd);
