@@ -23,9 +23,9 @@ FAILED
 
   Nothing.
 
-NOT TRIED
+TRIED BY FRED
 
-  - A real pointer and the desktop clipboard. That is Fred's to try.
+  - 2026-12-25, 1.5.0 on bosgame: "right click paste works".
 
 INSTALL
 
