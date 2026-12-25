@@ -139,7 +139,8 @@ static void act_paste(editor_t *ed)
         ed->mark = false;
         editor_insert_text(ed, text, len);
         free(text);
-        editor_set_message(ed, "Pasted");
+        /* A read-only buffer refuses, and its message stays. */
+        if (!ed->active_view->buf->readonly) editor_set_message(ed, "Pasted");
     } else {
         free(text);
     }
@@ -712,6 +713,7 @@ void actions_open_keybindings_help(editor_t *ed)
         "\n## Mouse Bindings\n\n"
         "  LeftClick            -> Move cursor\n"
         "  LeftDrag             -> Select text\n"
+        "  RightClick           -> Paste\n"
         "  WheelUp / WheelDown  -> Scroll view\n"
         "  Ctrl+LeftClick       -> Toggle multi-cursor\n");
 

@@ -1,9 +1,13 @@
 #include "mouse.h"
 
+#include "actions.h"
 #include "buffer.h"
+#include "clipboard.h"
 #include "cursor.h"
 #include "pane.h"
+#include "prompt.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 static int gutter_width(const editor_t *ed, const view_t *v)
@@ -143,6 +147,25 @@ static bool drag_to(editor_t *ed, const tab_t *tab, int x, int y)
     return true;
 }
 
+/* A right click does what Ctrl+V does, wherever the text cursor is. It goes to
+ * an open prompt, or else to the split under the pointer. */
+static bool right_click(editor_t *ed, const tab_t *tab, int x, int y)
+{
+    if (ed->prompt.active) {
+        size_t len = 0;
+        char *text = clipboard_get(&len);
+        if (text != NULL) prompt_paste_text(ed, text, len);
+        free(text);
+        return true;
+    }
+
+    view_t *v = pane_hit_test(tab->root, x - 1, y - 1);
+    if (v == NULL) return false;
+    if (v != ed->active_view) editor_set_active_view(ed, v);
+    if (v->buf != NULL) actions_execute(ed, "paste");
+    return true;
+}
+
 bool mouse_handle_event(editor_t *ed, const tam_key_event_t *ev)
 {
     int x = ev->col, y = ev->row;
@@ -172,10 +195,15 @@ bool mouse_handle_event(editor_t *ed, const tam_key_event_t *ev)
 
     /* A button went down. */
     ed->drag_view = 0;
-    ed->mark = false;
     bool show_tabbar = ed->config.tabbar == TABBAR_ON ||
                        (ed->config.tabbar == TABBAR_AUTO && ed->tabs.count > 1);
-    if (show_tabbar && y == 1 && ev->button == TAM_MOUSE_LEFT && ev->mods == 0)
+    bool on_tabbar = show_tabbar && y == 1;
+    if (ev->button == TAM_MOUSE_RIGHT) {
+        if (ev->mods != 0 || on_tabbar) return false;
+        return right_click(ed, tab, x, y);
+    }
+    ed->mark = false;
+    if (on_tabbar && ev->button == TAM_MOUSE_LEFT && ev->mods == 0)
         return click_tab(ed, x);
 
     view_t *v = pane_hit_test(tab->root, x - 1, y - 1);

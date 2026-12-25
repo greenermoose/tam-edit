@@ -34,6 +34,7 @@ This document describes the data structures, ownership model, and core algorithm
 ### 2.2 Mouse (`src/mouse.h`, `src/mouse.c`)
 - **`mouse_handle_event()`** takes the `TAM_KEY_MOUSE` events of `tam_key`. `cell_to_loc()` maps a text cell to a document position the way `render_paint_view()` lays rows out, soft wrap included.
 - A left press in the text stores the view id in `ed->drag_view`; motion extends the selection in that view only, wherever the pointer is, until the button is released or another view becomes active.
+- A right press with no modifier pastes, as Ctrl+V does: into an open prompt, or else at the text cursor of the split under it. The tab bar and split dividers take none.
 - `view_t.pointer_placed` turns the scroll margin off while the cursor is still where the mouse put it, so the text does not move under the pointer.
 - Edges scroll on motion only; there is no timer. The terminal cannot report a pointer above its first row, so an upward drag scrolls once it has reached that row.
 

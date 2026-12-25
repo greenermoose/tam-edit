@@ -1,8 +1,10 @@
 #include "buffer.h"
+#include "clipboard.h"
 #include "cursor.h"
 #include "editor.h"
 #include "mouse.h"
 #include "pane.h"
+#include "prompt.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -251,9 +253,92 @@ static void test_splits(void)
     editor_free(&ed);
 }
 
+static void right(editor_t *ed, int x, int y) { mouse(ed, TAM_MOUSE_RIGHT, x, y, false, false); }
+
+static bool line_is(const editor_t *ed, size_t line, const char *want)
+{
+    const edit_doc_t *doc = &ed->active_view->buf->doc;
+    bool same = line < doc->count && doc->lens[line] == strlen(want) &&
+                memcmp(doc->lines[line], want, doc->lens[line]) == 0;
+    if (!same) fprintf(stderr, "line %zu is not '%s'\n", line, want);
+    return same;
+}
+
+static void test_right_click(void)
+{
+    /* The clipboard of whoever runs this stays out of it. */
+    unsetenv("WAYLAND_DISPLAY");
+    unsetenv("DISPLAY");
+    CHECK(clipboard_set("XY", 2, -1));
+
+    editor_t ed;
+    start(&ed, "alpha beta\ngamma");
+
+    /* One click pastes once, at the text cursor and not at the pointer. */
+    press(&ed, 3, 1);
+    release(&ed, 3, 1);
+    right(&ed, 4, 2);
+    mouse(&ed, TAM_MOUSE_RIGHT, 8, 2, true, false);
+    mouse(&ed, TAM_MOUSE_RIGHT, 8, 2, false, true);
+    CHECK(line_is(&ed, 0, "alXYpha beta") && line_is(&ed, 1, "gamma"));
+    CHECK(ed.cx_line == 0 && ed.cx_col == 4 && !ed.sel.active);
+
+    /* It replaces a selection. */
+    press(&ed, 1, 2);
+    drag(&ed, 6, 2);
+    release(&ed, 6, 2);
+    right(&ed, 1, 1);
+    CHECK(line_is(&ed, 1, "XY"));
+
+    /* A modified right click does nothing. */
+    tam_key_event_t ev = {.type = TAM_KEY_MOUSE, .button = TAM_MOUSE_RIGHT,
+                          .col = 1, .row = 1, .mods = TAM_MOD_CTRL};
+    CHECK(!mouse_handle_event(&ed, &ev));
+    CHECK(line_is(&ed, 1, "XY"));
+
+    /* A read-only buffer stays as it was, and says why. */
+    ed.active_view->buf->readonly = true;
+    right(&ed, 1, 1);
+    CHECK(line_is(&ed, 1, "XY") && strcmp(ed.message, "Pasted") != 0 && ed.message[0]);
+    ed.active_view->buf->readonly = false;
+
+    /* An open prompt takes the paste, wherever the click is. */
+    prompt_open_find(&ed);
+    right(&ed, 1, ROWS);
+    CHECK(strcmp(ed.prompt.buf, "XY") == 0 && line_is(&ed, 1, "XY"));
+    editor_free(&ed);
+
+    /* The tab bar takes no paste. */
+    start(&ed, "alpha");
+    ed.config.tabbar = TABBAR_ON;
+    editor_layout(&ed, ROWS, COLS);
+    right(&ed, 2, 1);
+    CHECK(line_is(&ed, 0, "alpha"));
+    editor_free(&ed);
+
+    /* In another split it pastes at that split's cursor. */
+    start_long(&ed);
+    CHECK(editor_vsplit(&ed, NULL));
+    editor_layout(&ed, ROWS, COLS);
+    view_t *left = ed.tabs.tabs[ed.tabs.active]->root->child1->view;
+    view_t *other = ed.tabs.tabs[ed.tabs.active]->root->child2->view;
+    press(&ed, other->x + 3, 3);
+    release(&ed, other->x + 3, 3);
+    press(&ed, 1, 1);
+    release(&ed, 1, 1);
+    CHECK(ed.active_view == left);
+    right(&ed, other->x + 1, 1);
+    CHECK(ed.active_view == other);
+    CHECK(line_is(&ed, 2, "liXYne02") && line_is(&ed, 0, "line00"));
+    editor_free(&ed);
+    clipboard_free();
+}
+
 int run_mouse_tests(void)
 {
     printf("\n=== Mouse ===\n");
+    test_right_click();
+    printf("  [PASS] Right click pastes\n");
     test_basic();
     printf("  [PASS] Click and drag selection\n");
     test_cells();

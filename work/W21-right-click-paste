@@ -1,0 +1,33 @@
+W21 RIGHT CLICK PASTES (1.5.0)
+
+Date: 2026-12-25
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  Fred: "Plan: do the next work slice for tam-edit"
+  Fred: "Start the plan"
+
+DONE
+
+  - A right press with no modifier pastes, as Ctrl+V does: into an open
+    prompt, or else at the text cursor of the split under it. The tab bar
+    and split dividers take none (plans/P05).
+  - A paste into a read-only buffer no longer reports "Pasted" over the
+    refusal. This changes Ctrl+V too.
+  - make test, test-asan, test-pty and check-deps pass, run with
+    WAYLAND_DISPLAY and DISPLAY unset.
+
+FAILED
+
+  Nothing.
+
+NOT TRIED
+
+  - A real pointer and the desktop clipboard. That is Fred's to try.
+
+INSTALL
+
+  1.5.0 is in ~/.local/bin on bosgame. To go back, copy
+  ~/.local/bin/tam-edit.bak-1.4.0 over ~/.local/bin/tam-edit.

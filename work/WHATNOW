@@ -3,10 +3,13 @@ WHATNOW
 What tam-edit is doing now and what comes next. Read this first; revise
 it at the end of every session (work/README-work).
 
-Updated: 2026-12-25, after W20
+Updated: 2026-12-25, after W21
 
 
 STATE
+
+  W21 on dev (1.5.0): a right click pastes. Installed in ~/.local/bin on
+  bosgame; awaits Fred's trial.
 
   W20 on dev (1.4.0): drag to select text. Needs libtam 0.40.0. Installed in
   ~/.local/bin on bosgame.
@@ -87,8 +90,10 @@ STATE
 
 NEXT
 
-  1. 1.5.0, plans/P05-post-v1-extensions.md: a right click pastes, as
-     Ctrl+V does (Fred, 2026-12-25). Ready to start.
+  1. Fred's trial of 1.5.0, plans/P05-post-v1-extensions.md: a right click
+     pastes, as Ctrl+V does (Fred, 2026-12-25). Built (W21).
+     Fred: copy some text, right click in tam-edit, see it arrive at the
+     text cursor.
 
   2. Next review or feature slice chosen by Fred (all R1 findings are
      closed). Optional follow-up tidy-ups noted in R1-cursor-movement.md

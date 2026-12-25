@@ -141,6 +141,13 @@ local function run()
     assert(readfile(p)=='alpha \ngammabeta\n','drag: '..readfile(p))
     out=send('\17'); finish(); check(out,'\27[?1002l')
     print('[PASS] PTY mouse drag, copy, cut, paste and save verified')
+    p=root..'/right'; file(p,'alpha beta\ngamma\n'); spawn({'./build/tam-edit',p}); drain()
+    send('\27[<0;11;1M'); send('\27[<32;15;1M'); send('\27[<0;15;1m'); send('\3')
+    -- Click after 'gamma', then right click far from there.
+    send('\27[<0;10;2M\27[<0;10;2m'); send('\27[<2;5;1M\27[<2;5;1m'); send('\19')
+    assert(readfile(p)=='alpha beta\ngammabeta\n','right click: '..readfile(p))
+    send('\17'); finish()
+    print('[PASS] PTY right click paste verified')
     spawn({'./build/tam-edit'}); pause(400); drain(); C.close(master); master=nil; wait(3000)
     print('[PASS] PTY hang-up ends tam-edit')
 end

@@ -1,7 +1,7 @@
 # P05: Post-v1 extensions
 
-- **Status:** 1.5.0 is planned and can start now. The optional extensions are
-  deferred until Fred chooses a direction. Grapheme clusters landed in
+- **Status:** 1.5.0 is built (2026-12-25) and awaits Fred's trial. The optional
+  extensions are deferred until Fred chooses a direction. Grapheme clusters landed in
   1.3.0, and drag to select in 1.4.0.
 - **Versions:** 1.3.0+; the optional extensions have none yet
 
