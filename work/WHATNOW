@@ -9,7 +9,7 @@ Updated: 2026-12-24, with W19
 STATE
 
   W19 on dev (1.3.5): --binds prints the keys in effect, for tam-keys.
-  Not installed.
+  Installed in ~/.local/bin on bosgame.
 
   W18 on dev (1.3.4): Save fails, rather than writing '*', when a letter is missing from the
   file's character set (musl).
