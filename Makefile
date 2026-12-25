@@ -7,6 +7,10 @@ export TIMING
 MAKE_TIMER  := $(if $(wildcard $(CURDIR)/tools/make-timer.lua),$(LUA) $(CURDIR)/tools/make-timer.lua,)
 RUN_SESSION  = $(if $(MAKE_TIMER),$(MAKE_TIMER) session,)
 RUN_STAGE    = $(if $(MAKE_TIMER),$(MAKE_TIMER) run,sh -c 'shift; exec "$$@"' _)
+RUN_EACH     = $(if $(MAKE_TIMER),$(MAKE_TIMER) each,sh -c 'shift; for c; do sh -c "$$c" || exit 1; done' _)
+# Build stages use every CPU, or share the jobs of an outer "make -j".
+JOBS        ?= $(shell nproc)
+PAR          = $(if $(findstring jobserver,$(MAKEFLAGS)),,-j$(JOBS))
 
 CFLAGS ?= -O2 -Wall -Wextra -Wpedantic
 override CFLAGS += -std=c17 -g -Isrc -Idata -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE \
@@ -46,7 +50,7 @@ all:
 	+@$(RUN_SESSION) "tam-edit: all" $(MAKE) --no-print-directory _all
 
 _all:
-	+@$(RUN_STAGE) "Build tam-edit" $(MAKE) --no-print-directory $(BIN)
+	+@$(RUN_STAGE) "Build tam-edit" $(MAKE) $(PAR) --no-print-directory $(BIN)
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -72,31 +76,43 @@ gen-data:
 _gen-data:
 	@$(RUN_STAGE) "Generate runtime data" go run ./tools/gen_runtime_data.go
 
-$(TEST_BIN): $(TEST_SRCS) src/editor.h Makefile | $(BUILD)
-	$(CC) $(CFLAGS) $(LDFLAGS) $(LIBTAM_CFLAGS) $(TEST_SRCS) $(LIBTAM_LIBS) -o $@
+# One object for each file, so that make can compile them side by side.
+TEST_OBJS = $(TEST_SRCS:%.c=$(BUILD)/test-obj/%.o)
+TEST_ASAN_OBJS = $(TEST_SRCS:%.c=$(BUILD)/test-asan-obj/%.o)
 
-$(TEST_ASAN_BIN): $(TEST_SRCS) src/editor.h Makefile | $(BUILD)
-	$(CC) $(CFLAGS) -fsanitize=address,undefined $(LDFLAGS) $(LIBTAM_CFLAGS) $(TEST_SRCS) $(LIBTAM_LIBS) -o $@
+$(BUILD)/test-obj/%.o: %.c $(wildcard src/*.h tests/*.h) Makefile
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(LIBTAM_CFLAGS) -c $< -o $@
+
+$(BUILD)/test-asan-obj/%.o: %.c $(wildcard src/*.h tests/*.h) Makefile
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -fsanitize=address,undefined $(LIBTAM_CFLAGS) -c $< -o $@
+
+$(TEST_BIN): $(TEST_OBJS) | $(BUILD)
+	$(CC) $(CFLAGS) $(LDFLAGS) $(TEST_OBJS) $(LIBTAM_LIBS) -o $@
+
+$(TEST_ASAN_BIN): $(TEST_ASAN_OBJS) | $(BUILD)
+	$(CC) $(CFLAGS) -fsanitize=address,undefined $(LDFLAGS) $(TEST_ASAN_OBJS) $(LIBTAM_LIBS) -o $@
 
 test:
 	+@$(RUN_SESSION) "tam-edit: test" $(MAKE) --no-print-directory _test
 
 _test:
-	+@$(RUN_STAGE) "Build unit tests" $(MAKE) --no-print-directory $(TEST_BIN)
+	+@$(RUN_STAGE) "Build unit tests" $(MAKE) $(PAR) --no-print-directory $(TEST_BIN)
 	@$(RUN_STAGE) "Unit tests" $(abspath $(TEST_BIN))
 
 test-asan:
 	+@$(RUN_SESSION) "tam-edit: test-asan" $(MAKE) --no-print-directory _test-asan
 
 _test-asan:
-	+@$(RUN_STAGE) "Build ASan tests" $(MAKE) --no-print-directory $(TEST_ASAN_BIN)
+	+@$(RUN_STAGE) "Build ASan tests" $(MAKE) $(PAR) --no-print-directory $(TEST_ASAN_BIN)
 	@$(RUN_STAGE) "ASan tests" $(abspath $(TEST_ASAN_BIN))
 
 test-pty:
 	+@$(RUN_SESSION) "tam-edit: test-pty" $(MAKE) --no-print-directory _test-pty
 
 _test-pty:
-	+@$(RUN_STAGE) "Build tam-edit" $(MAKE) --no-print-directory $(BIN)
+	+@$(RUN_STAGE) "Build tam-edit" $(MAKE) $(PAR) --no-print-directory $(BIN)
 	@$(RUN_STAGE) "PTY smoke tests" $(LUA) tests/test_pty_smoke.lua
 
 FUZZ_CFLAGS = $(CFLAGS) -fsanitize=address,undefined $(LIBTAM_CFLAGS)
@@ -121,7 +137,7 @@ check-deps:
 	+@$(RUN_SESSION) "tam-edit: check-deps" $(MAKE) --no-print-directory _check-deps
 
 _check-deps:
-	+@$(RUN_STAGE) "Build tam-edit" $(MAKE) --no-print-directory $(BIN)
+	+@$(RUN_STAGE) "Build tam-edit" $(MAKE) $(PAR) --no-print-directory $(BIN)
 	@$(RUN_STAGE) "Check shared dependencies" sh -c '\
 		if ldd $(BIN) | grep -Eq "libtam|libncurses|libtinfo|libtcell"; then \
 			echo "tam-edit: unexpected shared dependency" >&2; \
@@ -140,7 +156,7 @@ install:
 	+@$(RUN_SESSION) "tam-edit: install" $(MAKE) --no-print-directory _install
 
 _install:
-	+@$(RUN_STAGE) "Build tam-edit" $(MAKE) --no-print-directory $(BIN)
+	+@$(RUN_STAGE) "Build tam-edit" $(MAKE) $(PAR) --no-print-directory $(BIN)
 	@$(RUN_STAGE) "Install tam-edit" sh -c '\
 		install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/share/man/man1 $(DESTDIR)$(PREFIX)/share/applications && \
 		install -m 755 $(BIN) $(DESTDIR)$(PREFIX)/bin/tam-edit && \

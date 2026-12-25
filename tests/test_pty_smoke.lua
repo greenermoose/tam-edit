@@ -7,7 +7,8 @@ struct timespec { long tv_sec, tv_nsec; }; int clock_gettime(int, struct timespe
 int forkpty(int *, char *, void *, void *); int fork(void);
 int execv(const char *, char *const[]); int dup2(int,int); int close(int);
 ssize_t read(int, void *, size_t); ssize_t write(int, const void *, size_t);
-int poll(struct pollfd *, unsigned long, int); int usleep(unsigned int);
+int poll(struct pollfd *, unsigned long, int);
+long syscall(long, ...);
 int waitpid(int, int *, int); int kill(int,int); int setenv(const char *,const char *,int);
 int unsetenv(const char *); char *mkdtemp(char *); int mkdir(const char *, unsigned int);
 void _exit(int);
@@ -24,7 +25,20 @@ local function readfile(path)
     local f = assert(io.open(path, 'r')); local s = f:read('*a'); f:close(); return s
 end
 local function mkdir(path) assert(C.mkdir(path, 448) == 0, 'mkdir: '..path) end
-local function pause(n) C.usleep(n * 1000) end
+local function now()
+    local clock = ffi.new('struct timespec[1]')
+    assert(C.clock_gettime(1, clock) == 0)
+    return tonumber(clock[0].tv_sec) + tonumber(clock[0].tv_nsec) / 1e9
+end
+-- Bytes the editor has read so far, and whether it now waits in poll().
+local function bytes_read()
+    local f = io.open('/proc/'..child..'/io'); local s = f and f:read('a'); if f then f:close() end
+    return tonumber(s and s:match('rchar: (%d+)'))
+end
+local function waiting()
+    local f = io.open('/proc/'..child..'/wchan'); local s = f and f:read('a'); if f then f:close() end
+    return s ~= nil and s:find('poll', 1, true) ~= nil
+end
 local function argv(args)
     local a = ffi.new('char *[?]', #args + 1)
     local keep = {}
@@ -44,35 +58,42 @@ local function spawn(args, extra)
     if pid == 0 then env(extra); C.execv(a[0], a); C._exit(127) end
     child, master = pid, fd[0]
 end
-local function drain(ms)
+-- Collect output until the editor has read `target` bytes in all and waits
+-- for more input, so the next key meets a finished screen. Without a target,
+-- the first output must have appeared. Stops when the editor exits.
+local function drain(target)
     local p = ffi.new('struct pollfd[1]'); p[0].fd = master; p[0].events = 1
     local out, buf, total = {}, ffi.new('char[65536]'), 0
-    local clock = ffi.new('struct timespec[1]')
-    assert(C.clock_gettime(1, clock) == 0)
-    local deadline = tonumber(clock[0].tv_sec) + tonumber(clock[0].tv_nsec) / 1e9 + 3
-    while C.poll(p, 1, ms or 150) > 0 do
-        local n = tonumber(C.read(master, buf, 65536)); if n <= 0 then break end
-        total = total + n; assert(total <= 4 * 1024 * 1024, 'PTY output limit exceeded')
-        out[#out+1] = ffi.string(buf,n)
-        assert(C.clock_gettime(1, clock) == 0)
-        assert(tonumber(clock[0].tv_sec) + tonumber(clock[0].tv_nsec) / 1e9 < deadline,
-            'PTY output did not become idle')
+    local deadline = now() + 3
+    while true do
+        local seen = target and (bytes_read() or 0) >= target or not target and total > 0
+        local settled = seen and waiting()
+        if C.poll(p, 1, settled and 0 or 1) > 0 then
+            local n = tonumber(C.read(master, buf, 65536)); if n <= 0 then break end
+            total = total + n; assert(total <= 4 * 1024 * 1024, 'PTY output limit exceeded')
+            out[#out+1] = ffi.string(buf,n)
+        elseif settled then break end
+        assert(now() < deadline, 'the editor did not finish its input')
     end
     return table.concat(out)
 end
-local function send(s) assert(C.write(master,s,#s) == #s, 'pty write failed'); return drain() end
+local function send(s)
+    local target = assert(bytes_read(), 'the editor is gone') + #s
+    assert(C.write(master,s,#s) == #s, 'pty write failed')
+    return drain(target)
+end
 local function wait(ms)
-    local status = ffi.new('int[1]')
-    for _ = 1, math.floor(ms / 10) do
-        local n = C.waitpid(child,status,1)
-        if n == child then child = nil; return tonumber(status[0]) end
-        pause(10)
-    end
-    error('editor did not exit before timeout')
+    local status, p = ffi.new('int[1]'), ffi.new('struct pollfd[1]')
+    p[0].fd = tonumber(C.syscall(434, ffi.cast('int', child), ffi.cast('int', 0))); p[0].events = 1
+    local ended = C.poll(p, 1, ms) > 0
+    C.close(p[0].fd)
+    assert(ended, 'editor did not exit before timeout')
+    assert(C.waitpid(child, status, 0) == child); child = nil
+    return tonumber(status[0])
 end
 local function finish() wait(2000); C.close(master); master = nil end
 local function cli(args, extra)
-    spawn(args, extra); local output = drain(200); local status = wait(2000)
+    spawn(args, extra); local output = drain(math.huge); local status = wait(2000)
     C.close(master); master = nil; return status, output
 end
 local function check(s, fragment) assert(s:find(fragment,1,true), 'missing '..fragment..' in '..s) end
@@ -148,7 +169,7 @@ local function run()
     assert(readfile(p)=='alpha beta\ngammabeta\n','right click: '..readfile(p))
     send('\17'); finish()
     print('[PASS] PTY right click paste verified')
-    spawn({'./build/tam-edit'}); pause(400); drain(); C.close(master); master=nil; wait(3000)
+    spawn({'./build/tam-edit'}); drain(); C.close(master); master=nil; wait(3000)
     print('[PASS] PTY hang-up ends tam-edit')
 end
 local ok, err = xpcall(run, debug.traceback)
