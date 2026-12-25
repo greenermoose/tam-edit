@@ -629,6 +629,7 @@ int  run_milestone2_tests(void);
 int  run_milestone3_tests(void);
 int  run_milestone4_tests(void);
 int  run_milestone5_tests(void);
+int  run_mouse_tests(void);
 
 static void test_print_binds(void)
 {
@@ -688,6 +689,7 @@ int main(void)
     run_milestone3_tests();
     run_milestone4_tests();
     run_milestone5_tests();
+    run_mouse_tests();
     syntax_registry_free();
     char ini_path[300];
     snprintf(ini_path, sizeof(ini_path), "%s/settings.ini", test_cfg_dir);

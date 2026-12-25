@@ -3,6 +3,7 @@
 #include "clipboard.h"
 #include "cursor.h"
 #include "editor.h"
+#include "mouse.h"
 #include "prompt.h"
 #include "render.h"
 #include "syntax.h"
@@ -11,10 +12,9 @@
 #include <tam_uni.h>
 #include <tam_key.h>
 #include <tam_tty.h>
-/* Built and tested against libtam 0.20.7 (libtam work/W36). */
-#if TAM_VERSION_MAJOR == 0 && (TAM_VERSION_MINOR < 20 || \
-    (TAM_VERSION_MINOR == 20 && TAM_VERSION_PATCH < 7))
-#error "tam-edit needs libtam 0.20.7 or later"
+/* 0.40.0 is the first libtam that asks the terminal for drags. */
+#if TAM_VERSION_MAJOR == 0 && TAM_VERSION_MINOR < 40
+#error "tam-edit needs libtam 0.40.0 or later"
 #endif
 
 #include <errno.h>
@@ -74,7 +74,7 @@ static void usage(FILE *out)
         "  Ctrl+A select all   Ctrl+K delete line   Ctrl+Z undo   Ctrl+Y redo\n"
         "  Ctrl+C copy   Ctrl+X cut   Ctrl+V paste\n"
         "  Ctrl+Left / Ctrl+Right or Alt+, / Alt+. move by word\n"
-        "  Shift+Navigation or Alt+M and movement select text\n"
+        "  Shift+Navigation, Alt+M and movement, or a mouse drag select text\n"
         "\n"
         "Options:\n"
         "  +LINE[:COL]                 jump to line (and optional column) on open\n"
@@ -125,135 +125,6 @@ static int dump_syntax_file(const char *path)
     buffer_unref(b);
     syntax_registry_free();
     return 0;
-}
-
-/* Handle a mouse event decoded by tam_key. btn is the SGR button code the
- * click logic below was written for (0 left, 16 Ctrl+left, 32 drag, 64/65
- * wheel); x and y count from 1. */
-static bool handle_mouse_event(editor_t *ed, const tam_key_event_t *mev)
-{
-    int btn = mev->button;
-    if (btn >= TAM_MOUSE_WHEEL_UP) btn = 64 + (btn - TAM_MOUSE_WHEEL_UP);
-    if (mev->mods & TAM_MOD_SHIFT) btn |= 4;
-    if (mev->mods & TAM_MOD_ALT) btn |= 8;
-    if (mev->mods & TAM_MOD_CTRL) btn |= 16;
-    if (mev->motion) btn |= 32;
-    int x = mev->col, y = mev->row;
-    char end_char = mev->release ? 'm' : 'M';
-
-    /* Check click on Tab Bar (row 1 in 1-based coordinates) */
-    bool show_tabbar = (ed->config.tabbar == TABBAR_ON) ||
-                       (ed->config.tabbar == TABBAR_AUTO && ed->tabs.count > 1);
-    if (show_tabbar && y == 1 && end_char == 'M' && btn == 0) {
-        int col = 1;
-        for (size_t i = 0; i < ed->tabs.count; i++) {
-            tab_t *t = ed->tabs.tabs[i];
-            char title[128];
-            tab_get_title(t, title, sizeof(title));
-            int tab_w = (int)strlen(title) + (tab_is_dirty(t) ? 6 : 4);
-            if (x >= col && x < col + tab_w) {
-                ed->tabs.active = i;
-                editor_set_active_view(ed, t->active_view);
-                return true;
-            }
-            col += tab_w + 1;
-        }
-        return true;
-    }
-
-    /* Locate clicked split pane */
-    if (ed->tabs.count == 0 || ed->tabs.active >= ed->tabs.count) return true;
-    tab_t *cur_tab = ed->tabs.tabs[ed->tabs.active];
-    view_t *hit = pane_hit_test(cur_tab->root, x - 1, y - 1);
-    if (hit != NULL) {
-        if (hit != ed->active_view) {
-            editor_set_active_view(ed, hit);
-        }
-    }
-
-    if (btn == 64) {
-        /* Wheel up */
-        cursor_move(ed, 0, -3, false);
-        return true;
-    }
-    if (btn == 65) {
-        /* Wheel down */
-        cursor_move(ed, 0, 3, false);
-        return true;
-    }
-
-    if (hit == NULL || hit->buf == NULL) return true;
-
-    int gw = 0;
-    if (ed->config.ruler) {
-        gw = 4;
-        if (hit->buf->doc.count >= 1000) gw = 5;
-        if (hit->buf->doc.count >= 10000) gw = 6;
-        if (gw >= hit->w / 2) gw = 0;
-    }
-
-    int rel_x = x - 1 - hit->x - gw;
-    int rel_y = y - 1 - hit->y;
-    int max_text_rows = hit->h > 1 ? hit->h - 1 : 1;
-    if (rel_y < 0) rel_y = 0;
-    if (rel_y >= max_text_rows) rel_y = max_text_rows - 1;
-    if (rel_x < 0) rel_x = 0;
-
-    size_t doc_l = hit->top_line + (size_t)rel_y;
-    if (doc_l >= hit->buf->doc.count) {
-        doc_l = hit->buf->doc.count > 0 ? hit->buf->doc.count - 1 : 0;
-    }
-
-    size_t rune_col = 0;
-    if (doc_l < hit->buf->doc.count) {
-        int tabsize = ed->config.tabsize > 0 ? ed->config.tabsize : 4;
-        if (!hit->softwrap) {
-            int target_visual = rel_x + (int)hit->left_col;
-            rune_col = edit_visual_to_rune(hit->buf->doc.lines[doc_l],
-                                           hit->buf->doc.lens[doc_l],
-                                           target_visual, tabsize);
-        } else {
-            int text_cols = hit->w > gw ? hit->w - gw : 80;
-            rune_col = edit_softwrap_vloc_to_rune(hit->buf->doc.lines[doc_l],
-                                                  hit->buf->doc.lens[doc_l],
-                                                  0, rel_x, text_cols, tabsize,
-                                                  hit->wordwrap);
-        }
-    }
-
-    if (end_char == 'M') {
-        if (btn == 16) {
-            /* Ctrl + Left click -> toggle multi-cursor */
-            editor_toggle_cursor_at(ed, doc_l, rune_col);
-            return true;
-        }
-        if (btn == 0) {
-            /* Left click */
-            editor_remove_all_cursors(ed);
-            ed->cx_line  = doc_l;
-            ed->cx_col   = rune_col;
-            ed->goal_col = cursor_goal_col_for(ed, doc_l, rune_col);
-            cursor_clamp(ed);
-            ed->sel.active = false;
-            editor_ensure_cursor_visible(ed);
-            return true;
-        } else if (btn == 32) {
-            /* Left drag */
-            if (!ed->sel.active) {
-                ed->sel.active = true;
-                ed->sel.anchor = (loc_t){ed->cx_line, ed->cx_col};
-            }
-            ed->cx_line  = doc_l;
-            ed->cx_col   = rune_col;
-            ed->goal_col = cursor_goal_col_for(ed, doc_l, rune_col);
-            cursor_clamp(ed);
-            ed->sel.cursor = (loc_t){ed->cx_line, ed->cx_col};
-            editor_ensure_cursor_visible(ed);
-            return true;
-        }
-    }
-
-    return true;
 }
 
 int main(int argc, char **argv)
@@ -579,10 +450,7 @@ int main(int argc, char **argv)
                         need_draw = true;
                         break;
                     case TAM_KEY_MOUSE:
-                        if (handle_mouse_event(&ed, &ev)) {
-                            ed.mark = false;
-                            need_draw = true;
-                        }
+                        if (mouse_handle_event(&ed, &ev)) need_draw = true;
                         break;
                     default:
                         if (ed.prompt.active) {

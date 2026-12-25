@@ -31,7 +31,13 @@ This document describes the data structures, ownership model, and core algorithm
 - **`cursor_t`**: `{ cx_line; cx_col; goal_col; selection_t sel; }` where `selection_t` holds `{ anchor; cursor; active; }`.
 - `cursor_move_single()` preserves `goal_col` across vertical moves, supports `tabmovement`, and handles `softwrap` visual subline navigation via `edit_softwrap_line_sublines()`, `edit_softwrap_loc_to_vloc()`, and `edit_softwrap_vloc_to_rune()` (`src/editor.c`).
 
-### 2.2 Multi-Cursor Editing (`src/editor.c`)
+### 2.2 Mouse (`src/mouse.h`, `src/mouse.c`)
+- **`mouse_handle_event()`** takes the `TAM_KEY_MOUSE` events of `tam_key`. `cell_to_loc()` maps a text cell to a document position the way `render_paint_view()` lays rows out, soft wrap included.
+- A left press in the text stores the view id in `ed->drag_view`; motion extends the selection in that view only, wherever the pointer is, until the button is released or another view becomes active.
+- `view_t.pointer_placed` turns the scroll margin off while the cursor is still where the mouse put it, so the text does not move under the pointer.
+- Edges scroll on motion only; there is no timer. The terminal cannot report a pointer above its first row, so an upward drag scrolls once it has reached that row.
+
+### 2.3 Multi-Cursor Editing (`src/editor.c`)
 - **`multi_edit_apply()`** collects the primary cursor and `extra_cursors` into an `mc_item_t[]` array, sorts them by document position (`mc_item_cmp`), and executes edits (`MC_OP_CODEPOINT`, `MC_OP_TEXT`, `MC_OP_NEWLINE`, `MC_OP_BACKSPACE`, `MC_OP_DELETE`) **bottom-to-top in reverse document order**.
 - Each edit shifts downstream cursors (`d_lines`, `d_cols`), wraps the entire batch in `undo_begin_group()` / `undo_end_group()`, and deduplicates overlapping cursors via `editor_merge_cursors()`.
 

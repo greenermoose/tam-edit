@@ -707,6 +707,13 @@ void view_ensure_cursor_visible(view_t *v, const config_t *cfg)
 
     int sm = cfg->scrollmargin;
     if (sm < 0) sm = 0;
+    /* No margin while the cursor is where the mouse put it: the text must not
+     * move under the pointer. */
+    if (v->pointer_placed && v->pointer_loc.line == v->cx_line &&
+        v->pointer_loc.col == v->cx_col)
+        sm = 0;
+    else
+        v->pointer_placed = false;
     if (text_rows > 1 && sm * 2 >= text_rows) sm = (text_rows - 1) / 2;
     size_t smu = (size_t)sm;
 

@@ -46,6 +46,8 @@ typedef struct view {
     int         h;
     bool        softwrap;
     bool        wordwrap;
+    bool        pointer_placed; /* the mouse put the cursor at pointer_loc */
+    loc_t       pointer_loc;
     uint64_t    id;
 } view_t;
 

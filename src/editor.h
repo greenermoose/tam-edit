@@ -194,6 +194,7 @@ typedef struct {
     custom_keybind_t *keybindings;
     tab_list_t        tabs;
     view_t           *active_view;
+    uint64_t          drag_view; /* id of the view a mouse drag began in, or 0 */
 
     /* Milestone 4: TTY handle, background shell job, prompt histories */
     tam_tty_t        *tty;

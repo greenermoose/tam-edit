@@ -132,6 +132,15 @@ local function run()
         send('\17'); assert(wait(2000)==0); C.close(master); master=nil
     end
     print('[PASS] Standard shortcuts, OSC 52, console clipboard and split paste framing')
+    p=root..'/drag'; file(p,'alpha beta\ngamma\n'); spawn({'./build/tam-edit',p}); out=drain()
+    check(out,'\27[?1002h'); check(out,'\27[?1006h')
+    -- The ruler takes four columns: 'beta' starts at column 11.
+    send('\27[<0;11;1M'); send('\27[<32;13;1M'); send('\27[<32;15;1M'); send('\27[<0;15;1m')
+    check(send('\3'),'\27]52;c;YmV0YQ==\7')
+    send('\24'); send('\27[<0;10;2M\27[<0;10;2m'); send('\22'); send('\19')
+    assert(readfile(p)=='alpha \ngammabeta\n','drag: '..readfile(p))
+    out=send('\17'); finish(); check(out,'\27[?1002l')
+    print('[PASS] PTY mouse drag, copy, cut, paste and save verified')
     spawn({'./build/tam-edit'}); pause(400); drain(); C.close(master); master=nil; wait(3000)
     print('[PASS] PTY hang-up ends tam-edit')
 end

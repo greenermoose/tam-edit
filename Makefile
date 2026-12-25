@@ -23,9 +23,9 @@ export PKG_CONFIG_PATH := $(HOME)/.local/dev/lib/pkgconfig:$(PREFIX)/lib/pkgconf
 # libtam is the only library dependency.
 LIBTAM_CFLAGS := $(shell $(PKG_CONFIG) --cflags libtam 2>/dev/null)
 LIBTAM_LIBS   := $(shell $(PKG_CONFIG) --libs libtam 2>/dev/null)
-# libtam 0.12.0 or later; the archive is a prerequisite so a libtam rebuild
+# libtam 0.40.0 or later; the archive is a prerequisite so a libtam rebuild
 # relinks tam-edit.
-LIBTAM_OK     := $(shell $(PKG_CONFIG) --atleast-version=0.20.7 libtam 2>/dev/null && echo yes)
+LIBTAM_OK     := $(shell $(PKG_CONFIG) --atleast-version=0.40.0 libtam 2>/dev/null && echo yes)
 LIBTAM_ARCHIVE := $(wildcard $(shell $(PKG_CONFIG) --variable=libdir libtam 2>/dev/null)/libtam.a)
 
 BUILD = build
@@ -33,12 +33,12 @@ BIN = $(BUILD)/tam-edit
 TEST_BIN = $(BUILD)/test_editor
 TEST_ASAN_BIN = $(BUILD)/test_asan
 
-CORE_SRCS = src/editor.c src/cursor.c src/undo.c src/actions.c src/prompt.c src/clipboard.c src/render.c src/buffer.c src/pane.c src/config.c src/colorscheme.c src/regex.c src/syntax.c src/encoding.c src/shell.c src/search.c src/complete.c
+CORE_SRCS = src/editor.c src/cursor.c src/undo.c src/actions.c src/prompt.c src/clipboard.c src/render.c src/buffer.c src/pane.c src/mouse.c src/config.c src/colorscheme.c src/regex.c src/syntax.c src/encoding.c src/shell.c src/search.c src/complete.c
 DATA_SRCS = data/syntax_data.c data/colorschemes_data.c data/help_data.c
 SRCS = src/main.c $(CORE_SRCS)
 OBJS = $(patsubst src/%.c,$(BUILD)/%.o,$(SRCS))
 DATA_OBJS = $(patsubst data/%.c,$(BUILD)/data_%.o,$(DATA_SRCS))
-TEST_SRCS = $(CORE_SRCS) $(DATA_SRCS) tests/test_editor.c tests/test_milestone1.c tests/test_milestone2.c tests/test_milestone3.c tests/test_milestone4.c tests/test_milestone5.c
+TEST_SRCS = $(CORE_SRCS) $(DATA_SRCS) tests/test_editor.c tests/test_milestone1.c tests/test_milestone2.c tests/test_milestone3.c tests/test_milestone4.c tests/test_milestone5.c tests/test_mouse.c
 
 .PHONY: all _all test _test test-asan _test-asan test-pty _test-pty fuzz _fuzz clean _clean install _install uninstall _uninstall check-deps _check-deps gen-data _gen-data
 
@@ -53,7 +53,7 @@ $(BUILD):
 
 $(BUILD)/%.o: src/%.c Makefile | $(BUILD)
 	@test -n "$(LIBTAM_OK)" || { \
-		echo "tam-edit: libtam 0.20.7 or later not found; add its pkg-config directory to PKG_CONFIG_PATH" >&2; \
+		echo "tam-edit: libtam 0.40.0 or later not found; add its pkg-config directory to PKG_CONFIG_PATH" >&2; \
 		exit 1; }
 	$(CC) $(CFLAGS) $(LIBTAM_CFLAGS) -MMD -MP -c $< -o $@
 
