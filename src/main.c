@@ -80,6 +80,7 @@ static void usage(FILE *out)
         "  +LINE[:COL]                 jump to line (and optional column) on open\n"
         "  -h, --help                  show this help\n"
         "  -v, --version               show the version\n"
+        "  --binds                     print the keys in effect, tab-separated\n"
         "  --check-config              validate ~/.config/tam-edit/settings.ini\n"
         "  --import-micro-config [DIR] import settings & bindings from micro\n"
         "  --dump-syntax FILE          print per-line syntax highlight spans\n");
@@ -270,6 +271,15 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
             usage(stdout);
             return 0;
+        }
+        if (strcmp(argv[i], "--binds") == 0) {
+            config_t cfg;
+            custom_keybind_t *custom = NULL;
+            config_init_defaults(&cfg);
+            config_load(&cfg, &custom);
+            actions_print_binds(custom, stdout);
+            keybinds_free(custom);
+            return fflush(stdout) == 0 ? 0 : 1;
         }
         if (strcmp(argv[i], "--check-config") == 0) {
             const char *cfg_path = (i + 1 < argc && argv[i + 1][0] != '-') ? argv[++i] : NULL;

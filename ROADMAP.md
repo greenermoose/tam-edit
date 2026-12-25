@@ -69,6 +69,8 @@ Fred decided these on 2026-11-12 (and provenance on 2026-11-17):
 | --- | --- | --- |
 | **1.3.0** | Edit and draw by grapheme cluster | Done (2026-11-30) |
 | **1.3.1–1.3.3** | JSONC config, strict number parsing, benchmark terminal fix | Done (2026-12-04) |
+| **1.3.4** | A save that would substitute letters fails (musl) | Done (2026-12-22) |
+| **1.3.5** | `--binds` prints the keys in effect, for tam-keys | Done (2026-12-24) |
 | **TBD** | Optional extensions: plugin path, terminfo reader (only on Fred's word) | Deferred |
 
 ## How a milestone is done

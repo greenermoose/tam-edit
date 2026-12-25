@@ -2,6 +2,8 @@
 #include "cursor.h"
 #include "render.h"
 #include "syntax.h"
+#include "actions.h"
+#include <assert.h>
 
 #include <tam.h>
 #include <tam_uni.h>
@@ -628,6 +630,28 @@ int  run_milestone3_tests(void);
 int  run_milestone4_tests(void);
 int  run_milestone5_tests(void);
 
+static void test_print_binds(void)
+{
+    /* Head of the list is the later line of settings.ini, and wins. */
+    custom_keybind_t gone = {TAM_KEY_CHAR, 'o', TAM_MOD_CTRL, "no-such-action", NULL};
+    custom_keybind_t old = {TAM_KEY_CHAR, 's', TAM_MOD_CTRL, "quit", &gone};
+    custom_keybind_t top = {TAM_KEY_CHAR, 's', TAM_MOD_CTRL, "Redo", &old};
+    FILE *f = tmpfile();
+    assert(f);
+    actions_print_binds(&top, f);
+    char text[16384];
+    rewind(f);
+    size_t n = fread(text, 1, sizeof(text) - 1, f);
+    text[n] = '\0';
+    fclose(f);
+    assert(strstr(text, "Editor\tCtrl+S\tredo\tRedo\n"));
+    assert(!strstr(text, "Ctrl+S\tsave"));
+    assert(!strstr(text, "Ctrl+S\tquit"));
+    /* An unknown action leaves the key with its default. */
+    assert(strstr(text, "Editor\tCtrl+O\topen\tOpen\n"));
+    assert(!strstr(text, "no-such-action"));
+}
+
 int main(void)
 {
     setlocale(LC_CTYPE, "");
@@ -646,6 +670,7 @@ int main(void)
     test_insert_and_backspace();
     test_utf8_edit();
     test_grapheme_clusters();
+    test_print_binds();
     test_newline_and_join();
     test_visual_columns();
     test_tabmovement_utf8();

@@ -20,3 +20,7 @@ The editor follows the [Tamlinux keybinding standard](https://github.com/greener
 - User bindings are single chords in the settings.ini bindings section.
   Standard spellings and lowercase, hyphenated action names are used
   for new bindings. Existing imported spellings remain accepted.
+
+`tam-edit --binds` prints the keys in effect, including your own, one per
+line: context, key, action and title, separated by tabs. It covers the
+editor's keys, not the keys of its prompts or the mouse.

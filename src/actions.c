@@ -719,6 +719,100 @@ void actions_open_keybindings_help(editor_t *ed)
     tam_str_free(out);
 }
 
+static const action_def_t *find_action(const char *name, size_t len)
+{
+    for (size_t i = 0; g_actions[i].func != NULL; i++) {
+        const char *a = g_actions[i].name, *b = g_actions[i].legacy;
+        if ((a && strlen(a) == len && memcmp(a, name, len) == 0) ||
+            (b && strlen(b) == len && memcmp(b, name, len) == 0))
+            return &g_actions[i];
+    }
+    return NULL;
+}
+
+/* Whether actions_execute always handles this name, so that a key bound
+ * to it no longer reaches its default. */
+static bool action_takes_key(const char *name)
+{
+    if (strncmp(name, "command:", 8) == 0 || strncmp(name, "command-edit:", 13) == 0 ||
+        strcmp(name, "togglelocal softwrap") == 0 || strcmp(name, "toggle softwrap") == 0)
+        return true;
+    const char *pipe = strchr(name, '|');
+    if (pipe != NULL) {
+        char first[64];
+        snprintf(first, sizeof(first), "%.*s", (int)(pipe - name), name);
+        return action_takes_key(first) || action_takes_key(pipe + 1);
+    }
+    /* These two decline when there is nothing to close or remove. */
+    if (strcmp(name, "CloseHelp") == 0 || strcmp(name, "RemoveAllMultiCursors") == 0)
+        return false;
+    return find_action(name, strlen(name)) != NULL;
+}
+
+/* A field of a --binds line: no tabs or other control bytes. */
+static void put_field(const char *s, FILE *out)
+{
+    for (; *s; s++)
+        fputc((unsigned char)*s < 0x20 || *s == 0x7f ? ' ' : *s, out);
+}
+
+static void put_bind(tam_key_type_t type, uint32_t cp, unsigned mods,
+                     const char *action, FILE *out)
+{
+    char key[64], title[256];
+    keybind_format_string(type, cp, mods, key, sizeof(key));
+    const action_def_t *def = find_action(action, strlen(action));
+    const char *name = def && def->name ? def->name : action;
+    snprintf(title, sizeof(title), "%s", name);
+    if (def && def->name) {
+        for (char *p = title; *p; p++)
+            if (*p == '-') *p = ' ';
+        title[0] = (char)toupper((unsigned char)title[0]);
+    }
+    fputs("Editor\t", out);
+    put_field(key, out);
+    fputc('\t', out);
+    put_field(name, out);
+    fputc('\t', out);
+    put_field(title, out);
+    fputc('\n', out);
+}
+
+static bool same_key(tam_key_type_t type, uint32_t cp, unsigned mods,
+                     const custom_keybind_t *kb)
+{
+    return kb->type == type && kb->mods == mods &&
+           (type != TAM_KEY_CHAR || kb->codepoint == cp);
+}
+
+/* Whether a user binding earlier than stop (all of them for NULL) already
+ * takes this key. */
+static bool taken(const custom_keybind_t *custom, const custom_keybind_t *stop,
+                  tam_key_type_t type, uint32_t cp, unsigned mods)
+{
+    for (const custom_keybind_t *kb = custom; kb != stop; kb = kb->next)
+        if (kb->action && same_key(type, cp, mods, kb) && action_takes_key(kb->action))
+            return true;
+    return false;
+}
+
+void actions_print_binds(const custom_keybind_t *custom, FILE *out)
+{
+    for (const custom_keybind_t *kb = custom; kb != NULL; kb = kb->next) {
+        if (!kb->action || (!action_takes_key(kb->action) &&
+                            strcmp(kb->action, "CloseHelp") != 0 &&
+                            strcmp(kb->action, "RemoveAllMultiCursors") != 0))
+            continue;
+        if (!taken(custom, kb, kb->type, kb->codepoint, kb->mods))
+            put_bind(kb->type, kb->codepoint, kb->mods, kb->action, out);
+    }
+    for (size_t i = 0; g_keybindings[i].action != NULL; i++) {
+        const keybind_entry_t *kb = &g_keybindings[i];
+        if (!taken(custom, NULL, kb->type, kb->codepoint, kb->mods))
+            put_bind(kb->type, kb->codepoint, kb->mods, kb->action, out);
+    }
+}
+
 bool actions_handle_key(editor_t *ed, const tam_key_event_t *ev, int text_rows)
 {
     g_text_rows = text_rows > 0 ? text_rows : 24;
