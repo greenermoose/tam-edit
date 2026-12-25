@@ -3,8 +3,9 @@
 `tam-edit` is Tamlinux's native C17 terminal text editor reproducing
 micro's core editing experience while linking only `libtam` and libc.
 
-- **Current version:** `1.3.5` (branch `dev`)
-- **Progress:** 4 of 5 phases done (PH01–PH04 done; PH05 deferred on Fred's word)
+- **Current version:** `1.4.0` (branch `dev`)
+- **Progress:** 4 of 5 phases done (PH01–PH04 done; PH05 has one
+  slice planned, 1.5.0; the rest is deferred on Fred's word)
 - **Versioning:** Semantic versioning; pre-1.0 minor versions marked
   migration milestones through `1.0.0` parity gate, post-1.0 minor adds
   capabilities and patch fixes defects.
@@ -17,7 +18,7 @@ micro's core editing experience while linking only `libtam` and libc.
 | **PH02** | 0.2.0–0.3.0 | Splits, tabs, softwrap, INI config, and 158-language syntax highlighting | [P02-views-and-syntax.md](plans/P02-views-and-syntax.md) | Done (2026-11-13) |
 | **PH03** | 0.4.0–1.0.0 | Search/replace, encodings, shell, multi-cursor, parity audit, fuzzing, v1.0.0 | [P03-parity-and-v1.md](plans/P03-parity-and-v1.md) | Done (2026-11-13) |
 | **PH04** | 1.0.4–1.2.0 | Fresh repo, R1 cursor-movement fixes, keybinding standard, `libtam` adoption | [P04-libtam-and-polish.md](plans/P04-libtam-and-polish.md) | Done (2026-11-26) |
-| **PH05** | 1.3.0+ | Optional post-v1 extensions (plugins, diff, terminfo, grapheme clusters) | [P05-post-v1-extensions.md](plans/P05-post-v1-extensions.md) | Deferred |
+| **PH05** | 1.3.0+ | Optional post-v1 extensions (plugins, diff, terminfo, grapheme clusters) | [P05-post-v1-extensions.md](plans/P05-post-v1-extensions.md) | In progress |
 
 ## Decided
 
@@ -71,6 +72,8 @@ Fred decided these on 2026-11-12 (and provenance on 2026-11-17):
 | **1.3.1–1.3.3** | JSONC config, strict number parsing, benchmark terminal fix | Done (2026-12-04) |
 | **1.3.4** | A save that would substitute letters fails (musl) | Done (2026-12-22) |
 | **1.3.5** | `--binds` prints the keys in effect, for tam-keys | Done (2026-12-24) |
+| **1.4.0** | Drag to select text | Done (2026-12-25) |
+| **1.5.0** | Right click pastes, as Ctrl+V does | Planned |
 | **TBD** | Optional extensions: plugin path, terminfo reader (only on Fred's word) | Deferred |
 
 ## How a milestone is done
