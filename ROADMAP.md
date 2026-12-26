@@ -3,7 +3,7 @@
 `tam-edit` is Tamlinux's native C17 terminal text editor reproducing
 micro's core editing experience while linking only `libtam` and libc.
 
-- **Current version:** `1.5.0` (branch `dev`)
+- **Current version:** `1.5.1` (branch `dev`)
 - **Progress:** 4 of 5 phases done (PH01–PH04 done; PH05's 1.5.0
   is done; the rest is deferred on Fred's word)
 - **Versioning:** Semantic versioning; pre-1.0 minor versions marked
@@ -74,6 +74,7 @@ Fred decided these on 2026-11-12 (and provenance on 2026-11-17):
 | **1.3.5** | `--binds` prints the keys in effect, for tam-keys | Done (2026-12-24) |
 | **1.4.0** | Drag to select text | Done (2026-12-25) |
 | **1.5.0** | Right click pastes, as Ctrl+V does | Done (2026-12-25) |
+| **1.5.1** | Make runs without the timer when it cannot start | Done (2026-12-26) |
 | **TBD** | Optional extensions: plugin path, terminfo reader (only on Fred's word) | Deferred |
 
 ## How a milestone is done
