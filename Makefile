@@ -88,21 +88,24 @@ _gen-data:
 	@$(RUN_STAGE) "Generate runtime data" go run ./tools/gen_runtime_data.go
 
 # One object for each file, so that make can compile them side by side.
-TEST_OBJS = $(TEST_SRCS:%.c=$(BUILD)/test-obj/%.o)
+TEST_OBJS = $(filter-out $(BUILD)/main.o,$(OBJS)) $(DATA_OBJS) \
+            $(patsubst %.c,$(BUILD)/test-obj/%.o,$(filter tests/%.c,$(TEST_SRCS)))
 TEST_ASAN_OBJS = $(TEST_SRCS:%.c=$(BUILD)/test-asan-obj/%.o)
 
-$(BUILD)/test-obj/%.o: %.c $(wildcard src/*.h tests/*.h) Makefile
+$(BUILD)/test-obj/%.o: %.c Makefile
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(LIBTAM_CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(LIBTAM_CFLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD)/test-asan-obj/%.o: %.c $(wildcard src/*.h tests/*.h) Makefile
+$(BUILD)/test-asan-obj/%.o: %.c Makefile
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) -fsanitize=address,undefined $(LIBTAM_CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -fsanitize=address,undefined $(LIBTAM_CFLAGS) -MMD -MP -c $< -o $@
 
-$(TEST_BIN): $(TEST_OBJS) | $(BUILD)
+$(BUILD)/test-asan-obj/src/render.o: VERSION
+
+$(TEST_BIN): $(TEST_OBJS) $(LIBTAM_ARCHIVE) | $(BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(TEST_OBJS) $(LIBTAM_LIBS) -o $@
 
-$(TEST_ASAN_BIN): $(TEST_ASAN_OBJS) | $(BUILD)
+$(TEST_ASAN_BIN): $(TEST_ASAN_OBJS) $(LIBTAM_ARCHIVE) | $(BUILD)
 	$(CC) $(CFLAGS) -fsanitize=address,undefined $(LDFLAGS) $(TEST_ASAN_OBJS) $(LIBTAM_LIBS) -o $@
 
 test:
@@ -182,4 +185,4 @@ _uninstall:
 		$(DESTDIR)$(PREFIX)/share/man/man1/tam-edit.1 \
 		$(DESTDIR)$(PREFIX)/share/applications/tam-edit.desktop
 
--include $(OBJS:.o=.d) $(DATA_OBJS:.o=.d)
+-include $(OBJS:.o=.d) $(TEST_OBJS:.o=.d) $(TEST_ASAN_OBJS:.o=.d)

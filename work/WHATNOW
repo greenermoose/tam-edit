@@ -3,10 +3,13 @@ WHATNOW
 What tam-edit is doing now and what comes next. Read this first; revise
 it at the end of every session (work/README-work).
 
-Updated: 2026-12-25, after W21
+Updated: 2026-12-27, with W23
 
 
 STATE
+
+  1.5.3 on dev (W23): shorter builds and rebuilds. The program is
+  unchanged. Not installed.
 
   1.5.2 on dev (W22): one footer layout, keys at the left and name and
   version at the right. Not yet tried by Fred.

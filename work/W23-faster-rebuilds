@@ -1,0 +1,29 @@
+W23 FASTER REBUILDS (1.5.3)
+
+Date: 2026-12-27
+AI harness: codex 0.180.0, then Claude Code 2.1.358
+AI model: gpt-6.3-astra, then claude-opus-5-6
+
+GUIDANCE
+
+  Fred: "Reduce duplicated code, shorten clean Grow builds and everyday
+  rebuilds, and make libtam the common foundation for functionality shared
+  across Tamlinux."
+
+  The plan is tamlinux plans/P41-faster-builds.md.
+  Codex began the work and Claude finished it.
+
+DONE
+
+  - Tests link the objects that the program uses instead of compiling the
+    same source again.
+  - The compiler records which headers each object uses, and a change to a
+    library relinks the program.
+
+CHECKED
+
+  make all, make test and make test-asan pass. One sanitizer test has a
+  500 ms limit. It takes 245 ms alone, and went over the limit once while
+  other suites kept every CPU busy.
+
+The measurements are in tamlinux work/W145-faster-builds.
