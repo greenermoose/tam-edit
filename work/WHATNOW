@@ -8,6 +8,9 @@ Updated: 2026-12-25, after W21
 
 STATE
 
+  1.5.2 on dev (W22): one footer layout, keys at the left and name and
+  version at the right. Not yet tried by Fred.
+
   W21 on dev (1.5.0): a right click pastes. Installed in ~/.local/bin on
   bosgame; Fred: right click paste works.
 

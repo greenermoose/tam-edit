@@ -559,11 +559,11 @@ static void render_paint_keybindings_footer(editor_t *ed, grid_t *g, int row)
     } footer_hint_t;
 
     static const footer_hint_t hints[] = {
-        {"Ctrl+G", "Guidance"},
+        {"Ctrl+G", "Guide"},
+        {"Ctrl+Q", "Quit"},
         {"Ctrl+E", "Execute"},
         {"Ctrl+S", "Save"},
         {"Ctrl+F", "Find"},
-        {"Ctrl+Q", "Quit"},
         {NULL, NULL}
     };
 
@@ -610,7 +610,10 @@ static void render_paint_keybindings_footer(editor_t *ed, grid_t *g, int row)
         }
     }
 
-    const char *ver = "v" TAM_EDIT_VERSION;
+    /* The name goes before the number does when the keys leave no room. */
+    const char *ver = "tam-edit v" TAM_EDIT_VERSION;
+    if (col + 2 + (int)strlen(ver) + 1 > g->cols)
+        ver = "v" TAM_EDIT_VERSION;
     int vlen = (int)strlen(ver);
     int vstart = g->cols - vlen - 1;
     if (vstart < 0) vstart = 0;

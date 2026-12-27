@@ -1,0 +1,18 @@
+W22   footer layout (1.5.2)
+
+Date: 2026-12-27
+Branch: dev
+Version: 1.5.2
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+
+GUIDANCE
+
+  "Make this footer layout the rule for all terminal programs"
+
+DONE
+
+  - Ctrl+G Guide and Ctrl+Q Quit lead the keys; the right end names the
+    program.
+  - make test passes.
+  - Not installed.

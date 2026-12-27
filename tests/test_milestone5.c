@@ -337,7 +337,7 @@ static void test_parity_ctrl_g_help(void)
     }
     row23[80] = '\0';
     M5_CHECK(strstr(row23, "Ctrl+S Save") != NULL);
-    M5_CHECK(strstr(row23, "Ctrl+G Guidance") != NULL);
+    M5_CHECK(strstr(row23, "Ctrl+G Guide") != NULL);
     renderer_free(&ren);
 
     editor_free(&ed);
