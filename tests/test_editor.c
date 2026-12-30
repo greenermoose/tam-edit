@@ -1,6 +1,8 @@
+#include "private_home.h"
 #include "editor.h"
 #include "cursor.h"
 #include "render.h"
+#include "text.h"
 #include "syntax.h"
 #include "actions.h"
 #include <assert.h>
@@ -652,6 +654,7 @@ static void test_print_binds(void)
 
 int main(void)
 {
+    private_home();
     setlocale(LC_CTYPE, "");
 
     char test_cfg_dir[256];

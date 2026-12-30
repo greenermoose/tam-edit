@@ -9,6 +9,20 @@
 
 static char  *g_internal_clip = NULL;
 static size_t g_internal_len  = 0;
+static bool (*g_copy)(void *ctx, const char *text, size_t len);
+static void *g_copy_ctx;
+
+void clipboard_use(bool (*copy)(void *ctx, const char *text, size_t len), void *ctx)
+{
+    g_copy = copy;
+    g_copy_ctx = ctx;
+}
+
+const char *clipboard_own(size_t *len)
+{
+    *len = g_internal_len;
+    return g_internal_clip;
+}
 
 void clipboard_init(void)
 {
@@ -42,6 +56,10 @@ bool clipboard_set(const char *text, size_t len, int tty_fd)
     free(g_internal_clip);
     g_internal_clip = copy;
     g_internal_len = len;
+    if (g_copy != NULL) {
+        (void)g_copy(g_copy_ctx, text, len);
+        return true;
+    }
     if (console_clipboard()) return true;
 
     /* 2. OSC 52 sequence to the terminal */

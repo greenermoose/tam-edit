@@ -34,21 +34,28 @@ PREFIX ?= $(HOME)/.local
 
 export PKG_CONFIG_PATH := $(PREFIX)/lib/pkgconfig$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH))
 
-# libtam is the only library dependency.
-LIBTAM_MIN    := 0.58.1
+# libtam, and tam-atom for the window. Both are linked in.
+LIBTAM_MIN    := 0.61.1
+ATOM_MIN      := 0.6.36
 LIBTAM_CFLAGS := $(shell $(PKG_CONFIG) --cflags libtam-tui 2>/dev/null)
 LIBTAM_LIBS   := $(shell $(PKG_CONFIG) --libs libtam-tui 2>/dev/null)
 LIBTAM_OK     := $(shell $(PKG_CONFIG) --atleast-version=$(LIBTAM_MIN) libtam-tui 2>/dev/null && echo yes)
+ATOM_LIBDIR   := $(shell $(PKG_CONFIG) --variable=libdir tam-atom 2>/dev/null)
+ATOM_CFLAGS   := $(shell $(PKG_CONFIG) --cflags tam-atom 2>/dev/null)
+ATOM_OK       := $(shell $(PKG_CONFIG) --atleast-version=$(ATOM_MIN) tam-atom 2>/dev/null && echo yes)
+LIBATOM       ?= $(ATOM_LIBDIR)/libatom.a
 LIBTAM_ARCHIVES := $(shell $(PKG_CONFIG) --variable=archives libtam-tui 2>/dev/null)
 
 BUILD = build
+# A tam-pane build for the headless check; skipped when it is missing.
+TAM_PANE ?= ../tam-pane/build/tam-pane
 BIN = $(BUILD)/tam-edit
 TEST_BIN = $(BUILD)/test_editor
 TEST_ASAN_BIN = $(BUILD)/test_asan
 
-CORE_SRCS = src/editor.c src/cursor.c src/undo.c src/actions.c src/prompt.c src/clipboard.c src/render.c src/buffer.c src/pane.c src/mouse.c src/config.c src/colorscheme.c src/regex.c src/syntax.c src/encoding.c src/shell.c src/search.c src/complete.c
+CORE_SRCS = src/editor.c src/cursor.c src/undo.c src/actions.c src/prompt.c src/clipboard.c src/render.c src/buffer.c src/pane.c src/mouse.c src/config.c src/colorscheme.c src/regex.c src/syntax.c src/encoding.c src/shell.c src/search.c src/complete.c src/text.c
 DATA_SRCS = data/syntax_data.c data/colorschemes_data.c data/help_data.c
-SRCS = src/main.c $(CORE_SRCS)
+SRCS = src/main.c src/window.c $(CORE_SRCS)
 OBJS = $(patsubst src/%.c,$(BUILD)/%.o,$(SRCS))
 DATA_OBJS = $(patsubst data/%.c,$(BUILD)/data_%.o,$(DATA_SRCS))
 TEST_SRCS = $(CORE_SRCS) $(DATA_SRCS) tests/test_editor.c tests/test_milestone1.c tests/test_milestone2.c tests/test_milestone3.c tests/test_milestone4.c tests/test_milestone5.c tests/test_mouse.c
@@ -68,16 +75,19 @@ $(BUILD)/%.o: src/%.c Makefile | $(BUILD)
 	@test -n "$(LIBTAM_OK)" || { \
 		echo "tam-edit: libtam-tui $(LIBTAM_MIN) or later not found; add its pkg-config directory to PKG_CONFIG_PATH" >&2; \
 		exit 1; }
-	$(CC) $(CFLAGS) $(LIBTAM_CFLAGS) -MMD -MP -c $< -o $@
+	@test -n "$(ATOM_OK)" || { \
+		echo "tam-edit: tam-atom $(ATOM_MIN) or later not found; add its pkg-config directory to PKG_CONFIG_PATH" >&2; \
+		exit 1; }
+	$(CC) $(CFLAGS) $(LIBTAM_CFLAGS) $(ATOM_CFLAGS) -MMD -MP -c $< -o $@
 
-# The version is compiled into these two.
-$(BUILD)/main.o $(BUILD)/render.o: VERSION
+# The version is compiled into these.
+$(BUILD)/main.o $(BUILD)/text.o $(BUILD)/window.o: VERSION
 
 $(BUILD)/data_%.o: data/%.c Makefile | $(BUILD)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-$(BIN): $(OBJS) $(DATA_OBJS) $(LIBTAM_ARCHIVES)
-	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(DATA_OBJS) $(LIBTAM_LIBS) -o $@
+$(BIN): $(OBJS) $(DATA_OBJS) $(LIBATOM) $(LIBTAM_ARCHIVES)
+	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(DATA_OBJS) $(LIBATOM) $(LIBTAM_LIBS) -lm -o $@
 
 gen-data:
 	+@$(RUN_SESSION) "tam-edit: gen-data" $(MAKE) --no-print-directory _gen-data
@@ -86,19 +96,19 @@ _gen-data:
 	@$(RUN_STAGE) "Generate runtime data" go run ./tools/gen_runtime_data.go
 
 # One object for each file, so that make can compile them side by side.
-TEST_OBJS = $(filter-out $(BUILD)/main.o,$(OBJS)) $(DATA_OBJS) \
+TEST_OBJS = $(filter-out $(BUILD)/main.o $(BUILD)/window.o,$(OBJS)) $(DATA_OBJS) \
             $(patsubst %.c,$(BUILD)/test-obj/%.o,$(filter tests/%.c,$(TEST_SRCS)))
 TEST_ASAN_OBJS = $(TEST_SRCS:%.c=$(BUILD)/test-asan-obj/%.o)
 
 $(BUILD)/test-obj/%.o: %.c Makefile
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(LIBTAM_CFLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(CFLAGS) $(LIBTAM_CFLAGS) $(ATOM_CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD)/test-asan-obj/%.o: %.c Makefile
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) -fsanitize=address,undefined $(LIBTAM_CFLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(CFLAGS) -fsanitize=address,undefined $(LIBTAM_CFLAGS) $(ATOM_CFLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD)/test-asan-obj/src/render.o: VERSION
+$(BUILD)/test-asan-obj/src/text.o $(BUILD)/test-asan-obj/src/window.o: VERSION
 
 $(TEST_BIN): $(TEST_OBJS) $(LIBTAM_ARCHIVES) | $(BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(TEST_OBJS) $(LIBTAM_LIBS) -o $@
@@ -110,15 +120,29 @@ test:
 	+@$(RUN_SESSION) "tam-edit: test" $(MAKE) --no-print-directory _test
 
 _test:
-	+@$(RUN_STAGE) "Build unit tests" $(MAKE) $(PAR) --no-print-directory $(TEST_BIN)
+	+@$(RUN_STAGE) "Build unit tests" $(MAKE) $(PAR) --no-print-directory $(TEST_BIN) $(BUILD)/test_window $(BIN)
 	@$(RUN_STAGE) "Unit tests" $(abspath $(TEST_BIN))
+	@$(RUN_STAGE) "Window tests" $(abspath $(BUILD)/test_window)
+	@$(RUN_STAGE) "Headless check" sh tests/headless.sh $(BIN) $(TAM_PANE)
+
+# The window, drawn into memory, against the same core as the terminal.
+WINDOW_TEST_SRCS = src/window.c tests/test_window.c
+TEST_WINDOW_OBJS = $(filter-out $(BUILD)/main.o,$(OBJS)) $(DATA_OBJS) $(BUILD)/test-obj/tests/test_window.o
+TEST_WINDOW_ASAN_OBJS = $(patsubst %.c,$(BUILD)/test-asan-obj/%.o,$(CORE_SRCS) $(DATA_SRCS) $(WINDOW_TEST_SRCS))
+
+$(BUILD)/test_window: $(TEST_WINDOW_OBJS) $(LIBATOM) $(LIBTAM_ARCHIVES) | $(BUILD)
+	$(CC) $(CFLAGS) $(LDFLAGS) $(TEST_WINDOW_OBJS) $(LIBATOM) $(LIBTAM_LIBS) -lm -o $@
+
+$(BUILD)/test_window_asan: $(TEST_WINDOW_ASAN_OBJS) $(LIBATOM) $(LIBTAM_ARCHIVES) | $(BUILD)
+	$(CC) $(CFLAGS) -fsanitize=address,undefined $(LDFLAGS) $(TEST_WINDOW_ASAN_OBJS) $(LIBATOM) $(LIBTAM_LIBS) -lm -o $@
 
 test-asan:
 	+@$(RUN_SESSION) "tam-edit: test-asan" $(MAKE) --no-print-directory _test-asan
 
 _test-asan:
-	+@$(RUN_STAGE) "Build ASan tests" $(MAKE) $(PAR) --no-print-directory $(TEST_ASAN_BIN)
+	+@$(RUN_STAGE) "Build ASan tests" $(MAKE) $(PAR) --no-print-directory $(TEST_ASAN_BIN) $(BUILD)/test_window_asan
 	@$(RUN_STAGE) "ASan tests" $(abspath $(TEST_ASAN_BIN))
+	@$(RUN_STAGE) "ASan window tests" $(abspath $(BUILD)/test_window_asan)
 
 test-pty:
 	+@$(RUN_SESSION) "tam-edit: test-pty" $(MAKE) --no-print-directory _test-pty
@@ -185,4 +209,4 @@ _uninstall:
 		$(DESTDIR)$(PREFIX)/share/applications/tam-edit.desktop \
 		$(DESTDIR)$(PREFIX)/share/tamlinux/keys/tam-edit.keys
 
--include $(OBJS:.o=.d) $(TEST_OBJS:.o=.d) $(TEST_ASAN_OBJS:.o=.d)
+-include $(OBJS:.o=.d) $(TEST_OBJS:.o=.d) $(TEST_ASAN_OBJS:.o=.d) $(TEST_WINDOW_OBJS:.o=.d) $(TEST_WINDOW_ASAN_OBJS:.o=.d)

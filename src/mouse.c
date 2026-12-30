@@ -106,7 +106,7 @@ static bool drag_to(editor_t *ed, const tab_t *tab, int x, int y)
     /* The pointer cannot go above the terminal's first row or beyond its last
      * column, so there the edge itself scrolls: the top once an upward drag
      * has reached it, so that text on the first row can still be selected. */
-    if (row == 0 && v->y == 1 && ed->cx_line == v->top_line &&
+    if (row == 0 && v->y == 1 && ed->window == NULL && ed->cx_line == v->top_line &&
         ed->sel.anchor.line > v->top_line)
         row = -1;
     if (row < 0) row = v->top_line > 0 ? -1 : 0;
@@ -173,7 +173,7 @@ bool mouse_handle_event(editor_t *ed, const tam_key_event_t *ev)
     /* A button went down. */
     ed->drag_view = 0;
     if (ev->button == TAM_MOUSE_RIGHT) {
-        if (ev->mods != 0 || y == 1) return false;
+        if (ev->mods != 0 || y - 1 < tab->root->y) return false;
         return right_click(ed, tab, x, y);
     }
     ed->mark = false;

@@ -72,17 +72,28 @@ This document describes the data structures, ownership model, and core algorithm
 
 ## 5. Terminal Interface, Colorschemes, Shell & Encoding
 
-- **Shared frames (`src/render.c`)**. `render_draw()` paints document
-  graphemes, syntax groups, search matches, selections, cursors, and the
-  ruler into a `libtam-tui` frame. The library draws the title, tabs,
+- **One core, two faces**. `main.c` reads the options and `tam_ui_choose()`
+  picks `text_run()` (`src/text.c`, `libtam-tui`) or `window_run()`
+  (`src/window.c`, `tam-atom`). Everything else is the core and knows
+  neither. `tests/test_window.c` sends the same keys to both and compares
+  the text, the cursor and every cell.
+- **Document (`src/render.c`)**. `render_body()` paints graphemes, syntax
+  groups, search matches, selections and the ruler, cell by cell, through
+  the three calls of `render_to_t`. The terminal puts them in its frame and
+  the window in an `atom_grid`.
+- **Window (`src/window.c`)**. `after()` runs after every event and brings
+  the header, tabs, find bar, question and status line in line with the
+  core. A prompt belongs to the core (`src/prompt.c`); the window only shows
+  it. `edit_window_t` is what the core asks of a window: paste and the guide.
+- **Terminal frames (`src/text.c`)**. `render_draw()` draws one frame. The library draws the title, tabs,
   split dividers, footer and overlays, and sends changed cells to the
   terminal. Split layout and drawing use the same pane geometry.
-- **Input (`src/main.c`, `src/actions.c`, `src/prompt.c`)**. The main
+- **Terminal input (`src/text.c`, `src/actions.c`, `src/prompt.c`)**. The
   loop feeds terminal bytes to the shared library and dispatches action
   IDs, document input and prompt results. The editor owns command
   execution, completion candidates and search state.
 - **Hierarchical Colorscheme Cache (`src/colorscheme.h`, `src/colorscheme.c`)**:
   - `colorscheme_get()` resolves dot-separated highlight groups (e.g., `constant.string` -> `constant`) and caches results in `group_cache[512]`.
 - **Async Shell & Encoding (`src/shell.c`, `src/encoding.c`)**:
-  - `shell_bg_start()` spawns background commands in their own process group (`setpgid`) with non-blocking pipes polled by `main.c` (`poll()`), enforcing deadlines via `kill(-pid, SIGKILL)`.
+  - `shell_bg_start()` spawns background commands in their own process group (`setpgid`) with non-blocking pipes that each face waits for in its loop, enforcing deadlines via `kill(-pid, SIGKILL)`.
   - `encoding_decode_buffer()` tries BOM -> UTF-8 -> configured encoding -> `windows-1252` -> `iso-8859-1` via `iconv`.

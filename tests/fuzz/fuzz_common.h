@@ -1,6 +1,8 @@
 #ifndef TAM_FUZZ_COMMON_H
 #define TAM_FUZZ_COMMON_H
 
+#include "../private_home.h"
+
 #include <dirent.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -49,6 +51,7 @@ static void run_seed_file(const char *path, uint8_t **last_buf, size_t *last_len
 
 int main(int argc, char **argv)
 {
+    private_home();
     uint8_t *seed_buf = NULL;
     size_t seed_len = 0;
 

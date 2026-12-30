@@ -6,6 +6,12 @@
 
 typedef void (*action_fn)(editor_t *ed);
 
+/* The views in the action table: the editor, and what only a window has. */
+#define EDIT_CONTEXT "editor"
+#define EDIT_WINDOW_CONTEXT "window"
+/* The keys in effect. They can be replaced by any action. */
+tam_tui_actions_t *actions_table(const editor_t *ed);
+
 const char *actions_name_at(size_t index);
 bool actions_ui_init(editor_t *ed);
 void actions_ui_free(editor_t *ed);

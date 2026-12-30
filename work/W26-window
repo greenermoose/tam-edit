@@ -1,0 +1,57 @@
+W26 THE EDITOR IN A WINDOW (1.7.0)
+
+Date: 2026-12-30
+AI harness: Claude Code 2.1.358
+AI model: claude-opus-5-6
+Commits: this one
+
+GUIDANCE
+
+  Fred: "I want to make our file viewer, tam-view, work in both a TUI and GUI
+  environment. ... The goal is for relevant programs (including ... tam-edit
+  ...) to work well in both TUI and GUI output modes."
+
+  Fred: "I accept both, start the tam-edit window. When these programs open a
+  window that tam-pane composits, give that window a header row that includes
+  the name of the program, its version, and a close X".
+
+DONE
+
+  - The terminal code moved from main.c, render.c and prompt.c to text.c.
+    What it does there is unchanged.
+  - window.c shows the same core in tam-atom's character grid, with the
+    standard header, tabs, a find bar, questions, the Commands menu and a
+    status line around it. README lists what differs from the terminal.
+  - --gui, --tui, TAM_UI and interface.ini choose, as in tam-view. The
+    desktop entry opens a window.
+  - A search that finds nothing always says so. It kept silent when an
+    earlier search had found something.
+  - The tests have a home folder of their own. One of them runs "set syntax
+    true" with no settings folder chosen, so make test saved that line in
+    ~/.config/tam-edit/settings.ini of whoever ran it.
+
+CHECKED
+
+  - make test, test-asan, test-pty, fuzz and check-deps.
+  - tests/test_window.c sends 20 sequences of keys to both faces at two
+    scales, as bytes to one and as key codes to the other, and compares the
+    text, cursor, selection, message and cells after every key.
+  - tests/headless.sh: the window opens on a private tam-pane at two scales,
+    sleeps without waking, and closes.
+
+FAILED
+
+  - Questions were dialogs at first, which did not take y and n. They are now
+    a row under the text that takes the same keys as the terminal.
+  - The view stayed scrolled away when a key only ended the selection.
+
+  - Typing, copy and paste could not be tried on the headless tam-pane: it has
+    no keyboard, so no window gets the focus. Keys are tested in memory, and
+    paste over a socket pair in tam-atom (tests/test_grid.c). Copying to and
+    from another program on a desktop is for the trial.
+
+HANDOFF
+
+  - Input methods (IME) do not work in the window yet.
+  - tam-knox and tam-clif start the editor and wait for it. In tam-last they
+    now get a window. They should pass on how they themselves appear.

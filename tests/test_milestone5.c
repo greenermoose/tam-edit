@@ -6,6 +6,7 @@
 #include "prompt.h"
 #include "ported_buffer_fixtures.h"
 #include "render.h"
+#include "text.h"
 #include "syntax.h"
 #include "undo.h"
 

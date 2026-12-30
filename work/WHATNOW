@@ -3,10 +3,14 @@ WHATNOW
 What tam-edit is doing now and what comes next. Read this first; revise
 it at the end of every session (work/README-work).
 
-Updated: 2026-12-30, with W25
+Updated: 2026-12-30, with W26
 
 
 STATE
+
+  1.7.0 on dev (W26): tam-edit also opens in a window, by default when typed
+  in tam-last on the desktop. src/text.c is the terminal face, src/window.c
+  the window, and the rest is the core. README has "TEXT OR A WINDOW".
 
   1.6.1 on dev (W25): requires libtam 0.58.1 so the hardware cursor is
   shown on startup and after resizing back from too-small, with PTY
@@ -24,15 +28,14 @@ STATE
 
 NEXT
 
-  1. Record what Fred finds when he tries 1.6.0 (kernel console, tam-last
-     and tam-balm checks passed; W24).
+  1. Record what Fred finds when he tries 1.7.0 as text and in a window.
   2. Further editor features wait for Fred's direction. The optional
      post-v1 work remains in plans/P05-post-v1-extensions.md.
 
 
 WAITING FOR FRED
 
-  - A trial of 1.6.0, installed in ~/.local/bin.
+  - A trial of 1.7.0, installed in ~/.local/bin.
 
 
 WATCH OUT

@@ -17,6 +17,8 @@ void search_find_prev(editor_t *ed);
 /* Incremental search prompt lifecycle */
 void search_inc_begin(editor_t *ed);
 void search_inc_update(editor_t *ed, bool forward);
+/* On to the next or previous match while the prompt is open. */
+void search_inc_step(editor_t *ed, bool back);
 void search_inc_commit(editor_t *ed);
 void search_inc_cancel(editor_t *ed);
 

@@ -4,6 +4,7 @@
 #include "editor.h"
 #include "prompt.h"
 #include "render.h"
+#include "text.h"
 #include "undo.h"
 
 #include <tam.h>

@@ -1,13 +1,14 @@
-.TH TAM-EDIT 1 "December 2026" "tam-edit 1.6.0" "User Commands"
+.TH TAM-EDIT 1 "December 2026" "tam-edit 1.7.0" "User Commands"
 .SH NAME
-tam-edit \- terminal text editor in C17
+tam-edit \- text editor for the terminal and the desktop
 .SH SYNOPSIS
 .B tam-edit
 [\fIOPTIONS\fR] [\fI+LINE[:COL]\fR] [\fIFILE\fR...]
 .SH DESCRIPTION
 .B tam-edit
-is a terminal text editor written in C17, linking only \fBlibtam\fR and the C
-standard library. It provides multi-tab and split-pane editing, grouped undo,
+is a text editor that runs in a terminal or in a window of its own. Typed in
+\fBtam-last\fR on the desktop it opens a window; everywhere else it uses the
+terminal. Both have the same keys and commands. It provides multi-tab and split-pane editing, grouped undo,
 selections, multi-cursor editing, UTF-8 and legacy encodings via \fBiconv\fR,
 regex search and replace, syntax highlighting for 158 embedded definitions,
 25 embedded colorschemes, and interactive shell commands.
@@ -15,6 +16,9 @@ regex search and replace, syntax highlighting for 158 embedded definitions,
 .TP
 .B +LINE[:COL]
 Jump to 1-based \fILINE\fR (and optional 1-based \fICOL\fR) when opening the first file.
+.TP
+.BR \-\-gui ", " \-\-tui
+Edit in a window, or in the terminal.
 .TP
 .BR \-h ", " \-\-help
 Show a summary of default keybindings and command-line options.
@@ -72,6 +76,10 @@ Dragging past the top or bottom of the text, or turning the wheel during a
 drag, scrolls and extends the selection. Ctrl+click adds or removes a cursor.
 A right click pastes at the text cursor, as Ctrl+V does.
 Most terminals keep Shift+drag for their own selection.
+In a window, the wheel moves the view and leaves the cursor where it is.
+.TP
+.B Ctrl+= / Ctrl+- / Ctrl+0
+Larger, smaller or normal text, in a window.
 .TP
 .B Alt+M
 Toggle the selection anchor. Move the cursor to extend the selection.
@@ -86,7 +94,13 @@ or \fI~/.config/tam-edit\fR).
 .B TAM_EDIT_PREFIX
 Override the prefix for shipped key and action files when running from a
 development directory.
+.TP
+.B TAM_UI
+\fItui\fR or \fIgui\fR: how the program that started this one appears.
 .SH FILES
+.TP
+.I ~/.config/tamlinux/interface.ini
+\fBtam-edit = tui\fR under \fB[interface]\fR always edits in the terminal.
 .TP
 .I ~/.config/tam-edit/settings.ini
 INI configuration file with \fB[settings]\fR and \fB[bindings]\fR sections.

@@ -24,8 +24,17 @@ void prompt_open_show_key(editor_t *ed);
 void prompt_close(editor_t *ed);
 
 bool prompt_handle_key(editor_t *ed, const tam_key_event_t *ev);
-bool prompt_sync_ui(editor_t *ed);
-bool prompt_handle_event(editor_t *ed, const tam_tui_event_t *event);
+/* For the face that shows the prompt. The text changed, Tab completes it, the
+ * arrows bring back an earlier line, and Enter gives it. */
+void prompt_use_line(editor_t *ed, const char *text);
+bool prompt_complete_line(editor_t *ed, const char *text, int direction,
+                          char *out, size_t cap);
+bool prompt_recall_line(editor_t *ed, const char *text, int direction,
+                        char *out, size_t cap);
+void prompt_submit(editor_t *ed, const char *text);
+/* Whether the text starts with a command that has arguments. */
+bool prompt_takes_line(const char *text);
+const prompt_history_t *prompt_history(editor_t *ed);
 void prompt_execute_command(editor_t *ed, const char *cmd);
 
 #endif

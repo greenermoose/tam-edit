@@ -316,10 +316,27 @@ void search_inc_update(editor_t *ed, bool forward)
     }
 
     snprintf(ed->search.query, sizeof(ed->search.query), "%.255s", ed->prompt.buf);
+    ed->search.has_match = false; /* of what was there before */
     bool wrapped = false;
     if (find_next_from(ed, ed->search.inc_cx_line, ed->search.inc_cx_col,
                        true, &wrapped)) {
         ed->message[0] = '\0';
+    }
+}
+
+void search_inc_step(editor_t *ed, bool back)
+{
+    if (!ed || !ed->prompt.buf[0]) return;
+    if (!ed->search.inc_saved) search_inc_begin(ed);
+    snprintf(ed->search.query, sizeof(ed->search.query), "%.255s", ed->prompt.buf);
+    if (back) search_find_prev(ed);
+    else search_find_next(ed);
+    const search_state_t *s = &ed->search;
+    if (s->has_match && s->last_line == ed->cx_line && s->last_col == ed->cx_col &&
+        ed->last_match_len > 0) {
+        ed->sel.active = true;
+        ed->sel.anchor = (loc_t){ed->cx_line, ed->cx_col + ed->last_match_len};
+        ed->sel.cursor = (loc_t){ed->cx_line, ed->cx_col};
     }
 }
 

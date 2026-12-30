@@ -137,17 +137,14 @@ static void act_cut(editor_t *ed)
 
 static void act_paste(editor_t *ed)
 {
+    if (ed->window != NULL) {
+        ed->window->paste(ed->window->ctx);
+        return;
+    }
     size_t len = 0;
     char *text = clipboard_get(&len);
-    if (text != NULL && len > 0) {
-        ed->mark = false;
-        editor_insert_text(ed, text, len);
-        free(text);
-        /* A read-only buffer refuses, and its message stays. */
-        if (!ed->active_view->buf->readonly) editor_set_message(ed, "Pasted");
-    } else {
-        free(text);
-    }
+    editor_paste(ed, text, len);
+    free(text);
 }
 
 static void act_duplicate_line(editor_t *ed) { editor_duplicate(ed); }
@@ -705,6 +702,10 @@ const char *actions_lookup_key_description(const editor_t *ed, const tam_key_eve
 void actions_open_keybindings_help(editor_t *ed)
 {
     if (!ed) return;
+    if (ed->window != NULL) {
+        ed->window->guide(ed->window->ctx);
+        return;
+    }
     if (ed->ui != NULL) {
         (void)tam_tui_help(ed->ui);
         return;
@@ -782,7 +783,6 @@ static bool action_takes_key(const char *name)
     return find_action(name, strlen(name)) != NULL;
 }
 
-#define EDIT_CONTEXT "editor"
 #define COUNT(array) (sizeof(array) / sizeof((array)[0]))
 
 typedef struct {
@@ -803,6 +803,11 @@ struct edit_bindings {
     legacy_action_t *legacy;
     size_t nlegacy;
 };
+
+tam_tui_actions_t *actions_table(const editor_t *ed)
+{
+    return ed->bindings != NULL ? ed->bindings->shared : NULL;
+}
 
 static const char *active_key(const editor_t *ed, const tam_key_event_t *event)
 {
@@ -939,7 +944,13 @@ static struct edit_bindings *build_bindings(const custom_keybind_t *custom,
         snprintf(title, sizeof(title), "Tab %zu", i + 1);
         if (add_action(b, tabs[i], title, 0) < 0) goto fail;
     }
+    static const tam_tui_action_t window[] = {
+        {"zoom-in", "Larger text", {"Ctrl+=", "Ctrl++"}, 0},
+        {"zoom-out", "Smaller text", {"Ctrl+-"}, 0},
+        {"zoom-reset", "Normal text size", {"Ctrl+0"}, 0},
+    };
     if (add_action(b, "reload-keys", "Reload keys", 0) < 0 ||
+        tam_tui_actions_add(b->shared, EDIT_WINDOW_CONTEXT, window, COUNT(window)) < 0 ||
         add_compatibility(b, custom) < 0) goto fail;
 
     const char *prefix = getenv("TAM_EDIT_PREFIX");
@@ -979,7 +990,7 @@ void actions_ui_free(editor_t *ed)
 
 bool actions_reload(editor_t *ed)
 {
-    if (ed->ui == NULL) return false;
+    if (ed->bindings == NULL) return false;
     char err[256] = "";
     config_t config;
     config_init_defaults(&config);

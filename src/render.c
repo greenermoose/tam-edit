@@ -16,7 +16,7 @@ static int tui_color(uint32_t color)
     return -1;
 }
 
-static tam_tui_style_t tui_style(style_t style)
+tam_tui_style_t render_style(style_t style)
 {
     unsigned attr = 0;
     if (style.attr & ATTR_BOLD) attr |= TAM_TUI_BOLD;
@@ -26,28 +26,26 @@ static tam_tui_style_t tui_style(style_t style)
     return (tam_tui_style_t){tui_color(style.fg), tui_color(style.bg), attr};
 }
 
-static void paint_cell(tam_tui_t *ui, int row, int col, uint32_t cp,
+static void paint_cell(const render_to_t *ui, int row, int col, uint32_t cp,
                        uint32_t fg, uint32_t bg, unsigned attr)
 {
     char text[4];
     size_t len = tam_utf8_encode(cp, text);
-    tam_tui_put_styled(ui, (tam_tui_rect_t){row, col, 1, 1}, 0, 0, text, len,
-                      tui_style((style_t){fg, bg, attr}));
+    ui->put(ui->ctx, row, col, 1, text, len, render_style((style_t){fg, bg, attr}));
 }
 
-static void paint_cluster(tam_tui_t *ui, int row, int col, int cols, int at,
+static void paint_cluster(const render_to_t *ui, int row, int col, int cols, int at,
                           int width, uint32_t cp, const char *text, size_t len,
                           style_t style)
 {
     if (width <= 0 || at + width <= 0 || at >= cols) return;
-    tam_tui_style_t st = tui_style(style);
+    tam_tui_style_t st = render_style(style);
     if (cp < ' ' || cp == 0x7f || at < 0 || at + width > cols) {
         int left = at < 0 ? 0 : at;
         int right = at + width > cols ? cols : at + width;
-        tam_tui_fill_styled(ui, (tam_tui_rect_t){row, col + left, 1, right - left}, st);
+        ui->fill(ui->ctx, (tam_tui_rect_t){row, col + left, 1, right - left}, st);
     } else {
-        tam_tui_put_styled(ui, (tam_tui_rect_t){row, col + at, 1, width},
-                          0, 0, text, len, st);
+        ui->put(ui->ctx, row, col + at, width, text, len, st);
     }
 }
 
@@ -115,8 +113,8 @@ static inline void apply_cell_syntax(const colorscheme_t *cs,
     }
 }
 
-static void render_paint_view(editor_t *ed, const view_t *v, tam_tui_t *ui,
-                              style_t def_style, style_t num_style,
+static void render_paint_view(editor_t *ed, const view_t *v,
+                              const render_to_t *ui, style_t def_style, style_t num_style,
                               style_t cur_num_style, style_t curline_style)
 {
     if (v == NULL || v->buf == NULL || v->w <= 0 || v->h <= 0) return;
@@ -316,7 +314,7 @@ static void render_paint_view(editor_t *ed, const view_t *v, tam_tui_t *ui,
 
 }
 
-static void paint_panes(editor_t *ed, const pane_node_t *pane, tam_tui_t *ui,
+static void paint_panes(editor_t *ed, const pane_node_t *pane, const render_to_t *ui,
                         style_t text, style_t number, style_t current,
                         style_t cursorline)
 {
@@ -325,42 +323,32 @@ static void paint_panes(editor_t *ed, const pane_node_t *pane, tam_tui_t *ui,
         render_paint_view(ed, pane->view, ui, text, number, current, cursorline);
         return;
     }
-    pane_split_areas(pane, ed->active_view, ui, NULL);
+    ui->split(ui->ctx, pane, ed->active_view);
     paint_panes(ed, pane->child1, ui, text, number, current, cursorline);
     paint_panes(ed, pane->child2, ui, text, number, current, cursorline);
 }
 
-static void paint_title(editor_t *ed, tam_tui_t *ui)
+void render_body(editor_t *ed, const render_to_t *to)
 {
-    bool tabs = ed->config.tabbar == TABBAR_ON ||
-                (ed->config.tabbar == TABBAR_AUTO && ed->tabs.count > 1);
-    if (!tabs) {
-        tam_tui_title(ui, "tam-edit", ed->path != NULL ? ed->path : "[No Name]");
-        return;
+    if (!ed->colorscheme.cache_valid) {
+        syntax_build_style_cache(&ed->colorscheme, ed->colorscheme.group_cache);
+        ed->colorscheme.cache_valid = true;
     }
-    tam_tui_rect_t where = tam_tui_title(ui, "tam-edit", NULL);
-    struct tab_label { char text[160]; };
-    struct tab_label *labels = calloc(ed->tabs.count, sizeof(*labels));
-    const char **names = calloc(ed->tabs.count, sizeof(*names));
-    if (labels != NULL && names != NULL) {
-        for (size_t i = 0; i < ed->tabs.count; i++) {
-            char base[128];
-            tab_get_title(ed->tabs.tabs[i], base, sizeof(base));
-            snprintf(labels[i].text, sizeof(labels[i].text), "%s%s", base,
-                     tab_is_dirty(ed->tabs.tabs[i]) ? " [+]" : "");
-            names[i] = labels[i].text;
-        }
-        tam_tui_tabs(ui, where, names, ed->tabs.count, ed->tabs.active);
-    }
-    free(names);
-    free(labels);
+    if (ed->tabs.active >= ed->tabs.count) return;
+    paint_panes(ed, ed->tabs.tabs[ed->tabs.active]->root, to,
+                colorscheme_get(&ed->colorscheme, "default"),
+                colorscheme_get(&ed->colorscheme, "line-number"),
+                colorscheme_get(&ed->colorscheme, "current-line-number"),
+                colorscheme_get(&ed->colorscheme, "cursor-line"));
 }
 
-static void paint_cursor(editor_t *ed, tam_tui_t *ui)
+bool render_cursor(const editor_t *ed, int *row, int *col)
 {
-    view_t *av = ed->active_view;
-    if (av == NULL || av->h <= 0 || av->w <= 0 ||
-        ed->prompt.active || tam_tui_modal(ui) != TAM_TUI_MODAL_NONE) return;
+    const view_t *av = ed->active_view;
+    if (av == NULL || av->h <= 0 || av->w <= 0) return false;
+    /* A view can be scrolled away from its cursor. */
+    if (av->cx_line < av->top_line || av->cx_line - av->top_line >= (size_t)av->h)
+        return false;
     int crow, ccol;
     int tabsize = ed->config.tabsize > 0 ? ed->config.tabsize : 4;
     int gw = 0;
@@ -402,25 +390,23 @@ static void paint_cursor(editor_t *ed, tam_tui_t *ui)
         crow = av->y + vrow + subline;
         ccol = av->x + gw + vx;
     }
-    tam_tui_rect_t area = {av->y, av->x, av->h, av->w};
-    tam_tui_cursor(ui, area, crow - av->y, ccol - av->x);
+    if (crow >= av->y + av->h || ccol < av->x || ccol >= av->x + av->w) return false;
+    *row = crow;
+    *col = ccol;
+    return true;
 }
 
-static void paint_footer(editor_t *ed, tam_tui_t *ui)
+void render_state(const editor_t *ed, char *out, size_t cap)
 {
-    char state[352] = "";
-    int role = TAM_TUI_ROLE_STATUS;
     const view_t *v = ed->active_view;
-    if (ed->message[0] != '\0') {
-        snprintf(state, sizeof(state), "%.351s", ed->message);
-        role = TAM_TUI_ROLE_WARNING;
-    } else if (v != NULL && v->buf != NULL) {
+    out[0] = '\0';
+    if (v != NULL && v->buf != NULL) {
         const buffer_t *b = v->buf;
         char extra[40] = "";
         if (v->extra_count > 0)
             snprintf(extra, sizeof(extra), " (%zu cursors)", 1 + v->extra_count);
         const char *filetype = strcmp(b->filetype, "unknown") == 0 ? "" : b->filetype;
-        snprintf(state, sizeof(state), "%s%s%s%s%s %s %zu:%zu%s",
+        snprintf(out, cap, "%s%s%s%s%s %s %zu:%zu%s",
                  b->dirty ? "[+] " : "", b->readonly ? "[RO] " : "",
                  ed->config.overwrite ? "[OVR] " : "",
                  filetype,
@@ -428,41 +414,4 @@ static void paint_footer(editor_t *ed, tam_tui_t *ui)
                  b->encoding[0] ? b->encoding : "utf-8",
                  v->cx_line + 1, v->cx_col + 1, extra);
     }
-    tam_tui_status(ui, &(tam_tui_status_t){
-        .left = state, .left_role = role, .hints = tam_tui_hints(ui),
-        .name = "tam-edit", .version = TAM_EDIT_VERSION,
-    });
-}
-
-int render_draw(editor_t *ed, tam_tui_t *ui)
-{
-    if (!ed->colorscheme.cache_valid) {
-        syntax_build_style_cache(&ed->colorscheme, ed->colorscheme.group_cache);
-        ed->colorscheme.cache_valid = true;
-    }
-    style_t status = colorscheme_get(&ed->colorscheme, "statusline");
-    tam_tui_style_t st = tui_style(status);
-    for (int set = TAM_TUI_COLORS_256; set <= TAM_TUI_COLORS_NONE; set++)
-        tam_tui_style(ui, (tam_tui_colors_t)set, TAM_TUI_ROLE_STATUS, st);
-    if (ed->force_redraw) {
-        tam_tui_invalidate(ui);
-        ed->force_redraw = false;
-    }
-    tam_tui_truecolor(ui, ed->config.truecolor == TRUECOLOR_ON ||
-                         (ed->config.truecolor == TRUECOLOR_AUTO && ed->tty != NULL &&
-                          ed->tty->truecolor));
-    tam_tui_frame_begin(ui);
-    if (!tam_tui_too_small(ui)) {
-        paint_title(ed, ui);
-        if (ed->tabs.active < ed->tabs.count) {
-            paint_panes(ed, ed->tabs.tabs[ed->tabs.active]->root, ui,
-                        colorscheme_get(&ed->colorscheme, "default"),
-                        colorscheme_get(&ed->colorscheme, "line-number"),
-                        colorscheme_get(&ed->colorscheme, "current-line-number"),
-                        colorscheme_get(&ed->colorscheme, "cursor-line"));
-        }
-        paint_footer(ed, ui);
-        paint_cursor(ed, ui);
-    }
-    return tam_tui_frame_end(ui);
 }

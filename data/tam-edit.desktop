@@ -1,11 +1,12 @@
 [Desktop Entry]
 Name=tam-edit
 GenericName=Text Editor
-Comment=Terminal text editor in C17
-Exec=tam-edit %F
-Icon=utilities-terminal
-Terminal=true
+Comment=Edit text files
+Exec=tam-edit --gui %F
+Icon=accessories-text-editor
+Terminal=false
+StartupWMClass=org.tamlinux.Edit
 Type=Application
 Categories=Utility;TextEditor;Development;
 MimeType=text/plain;
-Keywords=text;editor;terminal;
+Keywords=text;editor;

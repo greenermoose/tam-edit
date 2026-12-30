@@ -1,7 +1,8 @@
 TAM-EDIT
 
-tam-edit is a terminal text editor written in C17 that links only libtam
-(https://github.com/greenermoose/libtam) and the C library. It reproduces
+tam-edit is a text editor for the terminal and for a window of its own. It
+is written in C17 and links libtam (https://github.com/greenermoose/libtam),
+tam-atom (https://github.com/greenermoose/tam-atom) and the C library. It reproduces
 micro (https://github.com/micro-editor/micro): it began as a fork of
 micro, and micro's behaviour, documentation and runtime files remain its
 reference.
@@ -19,6 +20,32 @@ section below maps micro's source and documentation to the features
 being ported.
 
 Follows the tam-idol 1.8.1 standard.
+
+
+TEXT OR A WINDOW
+
+  tam-edit FILE          a window in tam-last on the desktop, else text
+  tam-edit --tui FILE    text in the terminal
+  tam-edit --gui FILE    a window, from any terminal or a menu
+
+  To always get text, put this in ~/.config/tamlinux/interface.ini:
+
+    [interface]
+    tam-edit = tui
+
+  Both have the same keys, commands, settings and key files. In the window:
+
+  - The wheel and the scrollbar move the view and leave the cursor where it
+    is. The next key that moves the cursor or changes the text goes back.
+  - Ctrl+= and Ctrl+- change the text size, and Ctrl+0 resets it.
+  - Up and Down in the find bar go through the matches. In an empty find
+    bar they bring back an earlier search.
+  - Questions appear under the text, with buttons. The keys that answer
+    them in a terminal (y, n, a, Escape) work here too.
+  - The X asks about unsaved work, as Ctrl+Q does.
+
+  A program that starts tam-edit through EDITOR waits until the window
+  closes. "run -i" needs a terminal, so it works in text only.
 
 
 BRANCHES AND STATUS

@@ -49,6 +49,9 @@ typedef struct view {
     bool        wordwrap;
     bool        pointer_placed; /* the mouse put the cursor at pointer_loc */
     loc_t       pointer_loc;
+    bool        scrolled; /* away from the cursor, which is at scrolled_loc */
+    loc_t       scrolled_loc;
+    bool        scrolled_sel; /* whether text was selected then */
     uint64_t    id;
 } view_t;
 

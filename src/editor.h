@@ -164,6 +164,14 @@ struct custom_keybind;
 #include "pane.h"
 #include "shell.h"
 
+/* What the editor asks of its window. A terminal has none, and then the core
+ * does these itself through the tty and the clipboard programs. */
+typedef struct {
+    void (*paste)(void *ctx);  /* the text comes later, with editor_paste */
+    void (*guide)(void *ctx);
+    void *ctx;
+} edit_window_t;
+
 typedef struct {
     edit_doc_t     doc;
     size_t         cx_line;
@@ -201,6 +209,7 @@ typedef struct {
     /* Milestone 4: TTY handle, background shell job, prompt histories */
     tam_tty_t        *tty;
     tam_tui_t        *ui;
+    const edit_window_t *window; /* or NULL */
     shell_bg_t        bg_job;
     prompt_history_t  hist_cmd;
     prompt_history_t  hist_find;
@@ -227,7 +236,22 @@ void editor_sync_from_active(editor_t *ed);
 void editor_set_active_view(editor_t *ed, view_t *v);
 void view_ensure_cursor_visible(view_t *v, const config_t *cfg);
 void editor_ensure_cursor_visible(editor_t *ed);
+/* The whole screen, with a row for the title and one for the footer. */
 void editor_layout(editor_t *ed, int rows, int cols);
+/* The document with its splits in this place. */
+void editor_layout_in(editor_t *ed, tam_tui_rect_t body);
+/* The last line that can be at the top of the view. */
+size_t view_last_top(const view_t *v, const config_t *cfg);
+/* Show the view from a line on, and leave the cursor where it is, perhaps
+ * out of sight, until it moves or the text changes. */
+void editor_scroll_view(editor_t *ed, view_t *v, long top);
+/* Insert text that was pasted. */
+void editor_paste(editor_t *ed, const char *text, size_t len);
+/* Look whether the file changed on disk, and reload or ask as configured.
+ * True when there is something to show. */
+bool editor_check_disk(editor_t *ed);
+/* The command that `run` started has ended or timed out: show its output. */
+void editor_show_job(editor_t *ed);
 
 /* Milestone 2 View, Split and Tab actions */
 bool editor_vsplit(editor_t *ed, const char *path);

@@ -601,6 +601,7 @@ static void touch(editor_t *ed)
 {
     ed->dirty = true;
     ed->message[0] = '\0';
+    if (ed->active_view != NULL) ed->active_view->scrolled = false;
     editor_ensure_cursor_visible(ed);
 }
 
@@ -691,6 +692,14 @@ void view_ensure_cursor_visible(view_t *v, const config_t *cfg)
         return;
     }
     buffer_t *b = v->buf;
+
+    if (v->scrolled && v->scrolled_loc.line == v->cx_line &&
+        v->scrolled_loc.col == v->cx_col && v->scrolled_sel == v->sel.active) {
+        size_t last = view_last_top(v, cfg);
+        if (v->top_line > last) v->top_line = last;
+        return;
+    }
+    v->scrolled = false;
 
     int text_rows = v->h;
     int tabsize = cfg->tabsize > 0 ? cfg->tabsize : 4;
@@ -791,10 +800,99 @@ static void pane_ensure_cursors_visible(pane_node_t *node, const config_t *cfg)
     pane_ensure_cursors_visible(node->child2, cfg);
 }
 
+size_t view_last_top(const view_t *v, const config_t *cfg)
+{
+    size_t count = v->buf != NULL ? v->buf->doc.count : 0;
+    size_t rows = v->h > 0 ? (size_t)v->h : 1;
+    if (!v->softwrap) return count > rows ? count - rows : 0;
+
+    int gw = 0;
+    if (cfg->ruler) {
+        gw = count >= 10000 ? 6 : count >= 1000 ? 5 : 4;
+        if (gw >= v->w / 2) gw = 0;
+    }
+    int width = v->w > gw ? v->w - gw : 1;
+    int tabsize = cfg->tabsize > 0 ? cfg->tabsize : 4;
+    size_t top = count, used = 0;
+    while (top > 0) {
+        used += edit_softwrap_line_sublines(v->buf->doc.lines[top - 1],
+                                            v->buf->doc.lens[top - 1], width,
+                                            tabsize, v->wordwrap);
+        if (used > rows) break;
+        top--;
+    }
+    return top < count || count == 0 ? top : count - 1;
+}
+
+void editor_scroll_view(editor_t *ed, view_t *v, long top)
+{
+    if (v == NULL || v->buf == NULL) return;
+    editor_sync_to_active(ed);
+    size_t last = view_last_top(v, &ed->config);
+    v->top_line = top < 0 ? 0 : (size_t)top > last ? last : (size_t)top;
+    v->scrolled = true;
+    v->scrolled_loc = (loc_t){v->cx_line, v->cx_col};
+    v->scrolled_sel = v->sel.active;
+    if (v == ed->active_view) ed->top_line = v->top_line;
+}
+
+void editor_paste(editor_t *ed, const char *text, size_t len)
+{
+    if (text == NULL || len == 0) return;
+    ed->mark = false;
+    editor_insert_text(ed, text, len);
+    /* A read-only buffer refuses, and its message stays. */
+    if (!ed->active_view->buf->readonly) editor_set_message(ed, "Pasted");
+}
+
+bool editor_check_disk(editor_t *ed)
+{
+    if (ed->prompt.active || ed->active_view == NULL || ed->active_view->buf == NULL ||
+        strcmp(ed->config.reload, "disabled") == 0 ||
+        !buffer_check_external_change(ed->active_view->buf))
+        return false;
+    if (strcmp(ed->config.reload, "auto") == 0 && !ed->dirty)
+        editor_reopen(ed, NULL);
+    else if (strcmp(ed->config.reload, "prompt") == 0)
+        prompt_open_confirm_reload(ed, ed->path, false);
+    else
+        return false;
+    return true;
+}
+
+void editor_show_job(editor_t *ed)
+{
+    if (ed->bg_job.timed_out) {
+        editor_set_message(ed, "Command timed out: %s", ed->bg_job.cmd_desc);
+    } else if (ed->bg_job.out_len > 0) {
+        bool multiline = memchr(ed->bg_job.output, '\n', ed->bg_job.out_len) != NULL;
+        if (multiline || ed->bg_job.out_len > 120) {
+            editor_open_scratch(ed, "[run]", ed->bg_job.output, true);
+            editor_set_message(ed, "Finished (%d): %s",
+                               ed->bg_job.exit_code, ed->bg_job.cmd_desc);
+        } else {
+            size_t mlen = ed->bg_job.out_len;
+            while (mlen > 0 && (ed->bg_job.output[mlen - 1] == '\n' ||
+                                ed->bg_job.output[mlen - 1] == '\r')) {
+                mlen--;
+            }
+            ed->bg_job.output[mlen] = '\0';
+            editor_set_message(ed, "(%d) %s",
+                               ed->bg_job.exit_code, ed->bg_job.output);
+        }
+    } else {
+        editor_set_message(ed, "Command exited (%d)", ed->bg_job.exit_code);
+    }
+}
+
 void editor_layout(editor_t *ed, int rows, int cols)
 {
+    editor_layout_in(ed, (tam_tui_rect_t){1, 0, rows > 2 ? rows - 2 : 0, cols});
+}
+
+void editor_layout_in(editor_t *ed, tam_tui_rect_t body)
+{
     if (ed == NULL) return;
-    tam_tui_rect_t body = {1, 0, rows > 2 ? rows - 2 : 0, cols};
 
     editor_sync_to_active(ed);
     if (ed->tabs.count > 0 && ed->tabs.active < ed->tabs.count) {
