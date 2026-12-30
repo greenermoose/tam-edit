@@ -17,9 +17,9 @@
     }                                                                   \
 } while (0)
 
-/* A 40 by 12 terminal: rows 1 to 9 hold text, and without a ruler text
- * column 0 is terminal column 1. */
-enum { ROWS = 12, COLS = 40, TEXT_ROWS = 9 };
+/* Use body-relative rows here. The title occupies the first terminal row
+ * and the footer follows the nine text rows. */
+enum { ROWS = 11, COLS = 40, TEXT_ROWS = ROWS - 2 };
 
 static void start(editor_t *ed, const char *text)
 {
@@ -35,7 +35,7 @@ static void start(editor_t *ed, const char *text)
 static bool mouse(editor_t *ed, int button, int x, int y, bool motion, bool release)
 {
     tam_key_event_t ev = {.type = TAM_KEY_MOUSE, .button = button, .col = x,
-                          .row = y, .motion = motion, .release = release};
+                          .row = y + 1, .motion = motion, .release = release};
     bool drawn = mouse_handle_event(ed, &ev);
     editor_layout(ed, ROWS, COLS); /* as every redraw does */
     return drawn;
@@ -108,7 +108,7 @@ static void test_basic(void)
     CHECK(!ed.sel.active);
     ed.prompt.active = false;
 
-    /* The status line places the cursor but begins no drag. */
+    /* The footer begins no drag. */
     press(&ed, 1, TEXT_ROWS + 1);
     drag(&ed, 5, 1);
     CHECK(!ed.sel.active);
@@ -244,11 +244,11 @@ static void test_splits(void)
     start(&ed, "alpha beta");
     ed.config.tabbar = TABBAR_ON;
     editor_layout(&ed, ROWS, COLS);
-    press(&ed, 2, 1);
-    drag(&ed, 5, 2);
+    press(&ed, 2, 0);
+    drag(&ed, 5, 1);
     CHECK(!ed.sel.active);
-    press(&ed, 1, 2);
-    drag(&ed, 6, 1); /* up into the tab bar */
+    press(&ed, 1, 1);
+    drag(&ed, 6, 0); /* up into the tab bar */
     CHECK(selected(&ed, "alpha"));
     editor_free(&ed);
 }
@@ -292,7 +292,7 @@ static void test_right_click(void)
 
     /* A modified right click does nothing. */
     tam_key_event_t ev = {.type = TAM_KEY_MOUSE, .button = TAM_MOUSE_RIGHT,
-                          .col = 1, .row = 1, .mods = TAM_MOD_CTRL};
+                          .col = 1, .row = 2, .mods = TAM_MOD_CTRL};
     CHECK(!mouse_handle_event(&ed, &ev));
     CHECK(line_is(&ed, 1, "XY"));
 
@@ -312,7 +312,7 @@ static void test_right_click(void)
     start(&ed, "alpha");
     ed.config.tabbar = TABBAR_ON;
     editor_layout(&ed, ROWS, COLS);
-    right(&ed, 2, 1);
+    right(&ed, 2, 0);
     CHECK(line_is(&ed, 0, "alpha"));
     editor_free(&ed);
 

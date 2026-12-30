@@ -113,6 +113,7 @@ static void history_step(editor_t *ed, int dir)
 
 void prompt_close(editor_t *ed)
 {
+    if (ed->prompt.ui_open && ed->ui != NULL) tam_tui_dismiss(ed->ui);
     prompt_comp_clear(&ed->prompt);
     memset(&ed->prompt, 0, sizeof(ed->prompt));
     ed->message[0] = 0;
@@ -123,7 +124,7 @@ void prompt_open_command(editor_t *ed)
     prompt_close(ed);
     ed->prompt.kind = PROMPT_COMMAND;
     ed->prompt.active = true;
-    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "> ");
+    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "Command");
     ed->hist_cmd.cursor = -1;
 }
 
@@ -131,7 +132,7 @@ void prompt_open_palette(editor_t *ed)
 {
     prompt_open_command(ed);
     ed->prompt.kind = PROMPT_PALETTE;
-    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "Execute: ");
+    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "Execute");
 }
 
 static const char *palette_match(const char *query, size_t index, size_t *count)
@@ -159,7 +160,7 @@ void prompt_open_confirm_close(editor_t *ed)
     ed->prompt.view_id = ed->active_view->id;
     ed->prompt.active = true;
     snprintf(ed->prompt.label, sizeof(ed->prompt.label),
-             "Discard unsaved edits and close? (y/n) ");
+             "Discard unsaved edits and close?");
 }
 
 void prompt_open_command_prefill(editor_t *ed, const char *prefill)
@@ -179,7 +180,7 @@ void prompt_open_find(editor_t *ed)
     ed->prompt.active = true;
     ed->search.literal = false;
     ed->hist_find.cursor = -1;
-    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "Find: ");
+    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "Find");
     search_inc_begin(ed);
 }
 
@@ -190,7 +191,7 @@ void prompt_open_find_literal(editor_t *ed)
     ed->prompt.active = true;
     ed->search.literal = true;
     ed->hist_find.cursor = -1;
-    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "FindLiteral: ");
+    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "Find literal");
     search_inc_begin(ed);
 }
 
@@ -199,7 +200,7 @@ void prompt_open_goto(editor_t *ed)
     prompt_close(ed);
     ed->prompt.kind = PROMPT_GOTO;
     ed->prompt.active = true;
-    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "Goto line: ");
+    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "Go to line");
 }
 
 void prompt_open_save_as(editor_t *ed)
@@ -207,7 +208,7 @@ void prompt_open_save_as(editor_t *ed)
     prompt_close(ed);
     ed->prompt.kind = PROMPT_SAVE_AS;
     ed->prompt.active = true;
-    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "Save as: ");
+    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "Save as");
 }
 
 void prompt_open_quit_confirm(editor_t *ed)
@@ -217,7 +218,16 @@ void prompt_open_quit_confirm(editor_t *ed)
     ed->prompt.active = true;
     const char *name = ed->path != NULL ? ed->path : "[No Name]";
     snprintf(ed->prompt.label, sizeof(ed->prompt.label),
-             "Save changes to %s? (y/n/esc): ", name);
+             "Save changes to %s?", name);
+}
+
+void prompt_open_discard_quit(editor_t *ed)
+{
+    prompt_close(ed);
+    ed->prompt.kind = PROMPT_DISCARD_QUIT;
+    ed->prompt.active = true;
+    snprintf(ed->prompt.label, sizeof(ed->prompt.label),
+             "Discard unsaved edits and quit?");
 }
 
 void prompt_open_shell(editor_t *ed)
@@ -226,7 +236,7 @@ void prompt_open_shell(editor_t *ed)
     ed->prompt.kind = PROMPT_SHELL;
     ed->prompt.active = true;
     ed->hist_shell.cursor = -1;
-    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "$ ");
+    snprintf(ed->prompt.label, sizeof(ed->prompt.label), "Shell");
 }
 
 void prompt_open_replace_confirm(editor_t *ed)
@@ -235,7 +245,7 @@ void prompt_open_replace_confirm(editor_t *ed)
     ed->prompt.kind = PROMPT_REPLACE_CONFIRM;
     ed->prompt.active = true;
     snprintf(ed->prompt.label, sizeof(ed->prompt.label),
-             "Replace? (y)es / (n)o / (a)ll / (esc)quit: ");
+             "Replace this match?");
 }
 
 void prompt_open_confirm_reload(editor_t *ed, const char *path, bool manual)
@@ -251,8 +261,8 @@ void prompt_open_confirm_reload(editor_t *ed, const char *path, bool manual)
     const char *base = path ? strrchr(path, '/') : NULL;
     const char *disp = base ? (base + 1) : (path ? path : "file");
     snprintf(ed->prompt.label, sizeof(ed->prompt.label),
-             manual ? "Discard unsaved edits in '%s' and reload? (y/n) "
-                    : "'%s' changed on disk. Reload? (y/n) ", disp);
+             manual ? "Discard unsaved edits in '%s' and reload?"
+                    : "'%s' changed on disk. Reload?", disp);
 }
 
 void prompt_open_show_key(editor_t *ed)
@@ -554,6 +564,12 @@ static void cmd_bind(editor_t *ed, const char *key_str, int argc, char **argv)
         if (i > 2) act = tam_str_cat(act, " ");
         act = tam_str_cat(act, argv[i]);
     }
+    if (ed->ui != NULL) {
+        if (config_save_binding(key_str, act)) actions_reload(ed);
+        else editor_set_message(ed, "Cannot save binding for %s", key_str);
+        tam_str_free(act);
+        return;
+    }
 
     /* Update existing or prepend new custom binding */
     for (custom_keybind_t *kb = ed->keybindings; kb != NULL; kb = kb->next) {
@@ -588,6 +604,11 @@ static void cmd_unbind(editor_t *ed, const char *key_str)
     unsigned mods = 0;
     if (!keybind_parse_string(key_str, &type, &cp, &mods)) {
         editor_set_message(ed, "Invalid key specifier '%s'", key_str);
+        return;
+    }
+    if (ed->ui != NULL) {
+        if (config_remove_binding(key_str)) actions_reload(ed);
+        else editor_set_message(ed, "No custom binding for %s", key_str);
         return;
     }
 
@@ -638,6 +659,7 @@ void prompt_execute_command(editor_t *ed, const char *cmd)
                 return;
             }
             int rc = shell_run_interactive(ed->tty, rest, true, true);
+            tam_tui_invalidate(ed->ui);
             editor_set_message(ed, "Shell exited (%d)", rc);
         } else {
             char err[192] = "";
@@ -1380,6 +1402,20 @@ bool prompt_handle_key(editor_t *ed, const tam_key_event_t *ev)
         return true;
     }
 
+    if (p->kind == PROMPT_DISCARD_QUIT) {
+        if (ev->type == TAM_KEY_ESC ||
+            (ev->type == TAM_KEY_CHAR && ev->mods == 0 &&
+             (ev->codepoint == 'n' || ev->codepoint == 'N'))) {
+            prompt_close(ed);
+            editor_set_message(ed, "Cancelled");
+        } else if (ev->type == TAM_KEY_CHAR && ev->mods == 0 &&
+                   (ev->codepoint == 'y' || ev->codepoint == 'Y')) {
+            prompt_close(ed);
+            ed->running = false;
+        }
+        return true;
+    }
+
     if (p->kind == PROMPT_CONFIRM_RELOAD) {
         if (ev->type == TAM_KEY_ESC ||
             (ev->type == TAM_KEY_CHAR && !ev->mods && (ev->codepoint == 'n' || ev->codepoint == 'N'))) {
@@ -1410,7 +1446,7 @@ bool prompt_handle_key(editor_t *ed, const tam_key_event_t *ev)
                 if (ed->path != NULL && ed->path[0] != '\0') {
                     char err[192] = "";
                     if (editor_save_configured(ed, err, sizeof(err))) {
-                        ed->running = false;
+                        actions_execute(ed, "quit");
                     }
                 } else {
                     prompt_open_save_as(ed);
@@ -1418,8 +1454,7 @@ bool prompt_handle_key(editor_t *ed, const tam_key_event_t *ev)
                 return true;
             }
             if (ev->codepoint == 'n' || ev->codepoint == 'N') {
-                prompt_close(ed);
-                ed->running = false;
+                prompt_open_discard_quit(ed);
                 return true;
             }
         }
@@ -1463,4 +1498,126 @@ bool prompt_handle_key(editor_t *ed, const tam_key_event_t *ev)
 
     prompt_edit_key(ed, ev);
     return true;
+}
+
+static void use_shared_line(editor_t *ed, const char *text)
+{
+    prompt_t *p = &ed->prompt;
+    if (strcmp(p->buf, text) == 0) return;
+    size_t len = strlen(text);
+    if (len >= sizeof(p->buf)) {
+        len = sizeof(p->buf) - 1;
+        while (len > 0 && ((unsigned char)text[len] & 0xc0) == 0x80) len--;
+    }
+    memcpy(p->buf, text, len);
+    p->buf[len] = '\0';
+    p->len = len;
+    p->cx = edit_line_runes(p->buf, len);
+    prompt_changed(ed);
+}
+
+static bool complete_shared_line(void *ctx, const char *text, int direction,
+                                 char *out, size_t cap)
+{
+    editor_t *ed = ctx;
+    use_shared_line(ed, text);
+    if (!prompt_complete_step(ed, direction)) return false;
+    snprintf(out, cap, "%s", ed->prompt.buf);
+    return true;
+}
+
+static bool command_with_arguments(const char *line)
+{
+    char first[64];
+    size_t len = strcspn(line, " \t");
+    if (len >= sizeof(first)) return false;
+    memcpy(first, line, len);
+    first[len] = '\0';
+    return prompt_is_command(first);
+}
+
+bool prompt_sync_ui(editor_t *ed)
+{
+    prompt_t *p = &ed->prompt;
+    if (!p->active || p->ui_open) return true;
+    const prompt_history_t *history = history_for_kind(ed, p->kind);
+    tam_tui_prompt_options_t options = {
+        .label = p->label, .initial = p->buf, .ctx = ed,
+        .max_bytes = sizeof(p->buf) - 1,
+        .history = history != NULL ? (const char *const *)history->items : NULL,
+        .nhistory = history != NULL ? (size_t)history->count : 0,
+    };
+    int rc;
+    switch (p->kind) {
+    case PROMPT_SHOW_KEY:
+        tam_tui_capture_key(ed->ui);
+        editor_set_message(ed, "%s", p->label);
+        rc = 0;
+        break;
+    case PROMPT_PALETTE:
+        options.complete_step = complete_shared_line;
+        rc = tam_tui_command_menu(ed->ui, command_with_arguments, &options);
+        break;
+    case PROMPT_REPLACE_CONFIRM:
+        rc = tam_tui_confirm_all(ed->ui, p->label);
+        break;
+    case PROMPT_QUIT_CONFIRM:
+    case PROMPT_DISCARD_QUIT:
+    case PROMPT_CONFIRM_CLOSE:
+    case PROMPT_CONFIRM_RELOAD:
+        rc = tam_tui_confirm(ed->ui, p->label, false);
+        break;
+    case PROMPT_COMMAND:
+    case PROMPT_SAVE_AS:
+        options.complete_step = complete_shared_line;
+        rc = tam_tui_prompt(ed->ui, &options);
+        break;
+    default:
+        rc = tam_tui_prompt(ed->ui, &options);
+        break;
+    }
+    if (rc < 0) {
+        if (p->kind == PROMPT_REPLACE_CONFIRM) search_replace_step(ed, 27);
+        else if (p->kind == PROMPT_FIND || p->kind == PROMPT_FIND_LITERAL)
+            search_inc_cancel(ed);
+        prompt_close(ed);
+        editor_set_message(ed, "Cannot open prompt");
+        return false;
+    }
+    p->ui_open = true;
+    return true;
+}
+
+bool prompt_handle_event(editor_t *ed, const tam_tui_event_t *event)
+{
+    prompt_t *p = &ed->prompt;
+    if (!p->active) return false;
+    switch (event->type) {
+    case TAM_TUI_EVENT_KEY:
+        return prompt_handle_key(ed, &event->key);
+    case TAM_TUI_EVENT_CHANGE:
+        use_shared_line(ed, event->text);
+        tam_tui_prompt_note(ed->ui, ed->message);
+        return true;
+    case TAM_TUI_EVENT_SUBMIT:
+        use_shared_line(ed, event->text);
+        if (p->kind == PROMPT_PALETTE) p->kind = PROMPT_COMMAND;
+        submit_prompt(ed);
+        return true;
+    case TAM_TUI_EVENT_ACTION:
+        if (p->kind != PROMPT_PALETTE) return false;
+        prompt_close(ed);
+        return false;
+    case TAM_TUI_EVENT_ANSWER:
+        p->ui_open = false;
+        return prompt_handle_key(ed, &(tam_key_event_t){
+            .type = TAM_KEY_CHAR,
+            .codepoint = event->action != NULL ? 'a' : event->yes ? 'y' : 'n',
+        });
+    case TAM_TUI_EVENT_CANCEL:
+        p->ui_open = false;
+        return prompt_handle_key(ed, &(tam_key_event_t){.type = TAM_KEY_ESC});
+    default:
+        return false;
+    }
 }

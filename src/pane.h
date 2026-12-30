@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <tam_tui.h>
 
 #ifndef TAM_EDIT_SELECTION_DEFINED
 #define TAM_EDIT_SELECTION_DEFINED
@@ -92,11 +93,14 @@ void    view_free(view_t *v);
 pane_node_t *pane_create_leaf(view_t *v);
 pane_node_t *pane_split(pane_node_t *target, pane_type_t type, view_t *new_view);
 pane_node_t *pane_close(pane_node_t *root, pane_node_t *target, pane_node_t **new_root);
-void         pane_layout(pane_node_t *node, int x, int y, int w, int h);
+void         pane_layout(pane_node_t *node, tam_tui_rect_t area,
+                         const view_t *focused);
+void         pane_split_areas(const pane_node_t *node, const view_t *focused,
+                              tam_tui_t *ui, tam_tui_rect_t *areas);
 view_t      *pane_next_view(pane_node_t *root, view_t *cur);
 view_t      *pane_prev_view(pane_node_t *root, view_t *cur);
 view_t      *pane_hit_test(pane_node_t *node, int screen_x, int screen_y);
-pane_node_t *pane_find_view(pane_node_t *node, view_t *v);
+pane_node_t *pane_find_view(pane_node_t *node, const view_t *v);
 void         pane_free_tree(pane_node_t *node);
 
 /* Tab operations */

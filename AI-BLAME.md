@@ -46,3 +46,4 @@ boundary and verification. Transcripts are retained privately by the author.
 | Milestone 3 (version 0.3.0 syntax highlighting) | Antigravity CLI | [2026-11-13](work/history/2026-11-13-milestone-3.md) |
 | Milestone 4 (version 0.4.0 full editing, search, encodings, shell, multi-cursor) | Antigravity CLI | [2026-11-13](work/history/2026-11-13-milestone-4.md) |
 | Milestone 5 (version 1.0.0 stabilization and parity gate) | Antigravity CLI | [2026-11-13](work/history/2026-11-13-milestone-5.md) |
+| 1.6.0, shared terminal interface (after the records in `work/history/`) | Codex 0.180.0 (`gpt-6.2-sol`); Claude Code 2.1.358 (`claude-sonnet-5-6`) | [W24](work/W24-shared-interface) |

@@ -3,7 +3,7 @@
 `tam-edit` is Tamlinux's native C17 terminal text editor reproducing
 micro's core editing experience while linking only `libtam` and libc.
 
-- **Current version:** `1.5.3` (branch `dev`)
+- **Current version:** `1.6.0` (branch `dev`)
 - **Progress:** 4 of 5 phases done (PH01–PH04 done; PH05's 1.5.0
   is done; the rest is deferred on Fred's word)
 - **Versioning:** Semantic versioning; pre-1.0 minor versions marked
@@ -27,8 +27,8 @@ Fred decided these on 2026-11-12 (and provenance on 2026-11-17):
 - **v1 scope:** Core editor without Lua plugins or embedded terminal.
 - **Dependencies:** Pure C17 linking only `libtam` and libc (`make
   check-deps` enforces libc-only runtime linkage).
-- **Configuration:** Native INI via `tam_ini` plus one-time micro JSON5
-  importer.
+- **Configuration:** Native INI via `tam_ini` plus the Micro importer.
+  Shared Tamlinux key files override legacy INI bindings.
 - **License:** GPLv3 for the linked work, retaining micro's MIT notices.
 
 ## Phases and milestones
@@ -75,6 +75,7 @@ Fred decided these on 2026-11-12 (and provenance on 2026-11-17):
 | **1.4.0** | Drag to select text | Done (2026-12-25) |
 | **1.5.0** | Right click pastes, as Ctrl+V does | Done (2026-12-25) |
 | **1.5.1** | Make runs without the timer when it cannot start | Done (2026-12-26) |
+| **1.6.0** | Shared terminal interface and live key files, with themed document rendering | Built in Develop (W24) |
 | **TBD** | Optional extensions: plugin path, terminfo reader (only on Fred's word) | Deferred |
 
 ## How a milestone is done

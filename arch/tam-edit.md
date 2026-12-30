@@ -32,7 +32,9 @@ This document describes the data structures, ownership model, and core algorithm
 - `cursor_move_single()` preserves `goal_col` across vertical moves, supports `tabmovement`, and handles `softwrap` visual subline navigation via `edit_softwrap_line_sublines()`, `edit_softwrap_loc_to_vloc()`, and `edit_softwrap_vloc_to_rune()` (`src/editor.c`).
 
 ### 2.2 Mouse (`src/mouse.h`, `src/mouse.c`)
-- **`mouse_handle_event()`** takes the `TAM_KEY_MOUSE` events of `tam_key`. `cell_to_loc()` maps a text cell to a document position the way `render_paint_view()` lays rows out, soft wrap included.
+- **`mouse_handle_event()`** takes the document's mouse events after
+  `libtam-tui` handles its controls. `cell_to_loc()` maps screen cells to
+  document positions, including soft wrap.
 - A left press in the text stores the view id in `ed->drag_view`; motion extends the selection in that view only, wherever the pointer is, until the button is released or another view becomes active.
 - A right press with no modifier pastes, as Ctrl+V does: into an open prompt, or else at the text cursor of the split under it. The tab bar and split dividers take none.
 - `view_t.pointer_placed` turns the scroll margin off while the cursor is still where the mouse put it, so the text does not move under the pointer.
@@ -68,11 +70,17 @@ This document describes the data structures, ownership model, and core algorithm
 
 ---
 
-## 5. Double-Buffered Renderer, Colorschemes, Shell & Encoding
+## 5. Terminal Interface, Colorschemes, Shell & Encoding
 
-- **Double-Buffered Cell Diffing (`src/render.h`, `src/render.c`)**:
-  - `renderer_t` maintains `front` and `back` `grid_t` arrays of `cell_t` (`codepoint`, `fg`, `bg`, `attr`, `width` for wide/combining characters).
-  - `render_draw()` paints tabbar, split panes (`render_paint_view` with syntax groups, `hlsearch`, selection, multi-cursors, and ruler gutter), prompts, and keybinding footers into `back`, then diffs `back` vs `front` to emit minimal cursor moves and SGR codes inside `tam_tty_frame_begin()` / `tam_tty_frame_end()`.
+- **Shared frames (`src/render.c`)**. `render_draw()` paints document
+  graphemes, syntax groups, search matches, selections, cursors, and the
+  ruler into a `libtam-tui` frame. The library draws the title, tabs,
+  split dividers, footer and overlays, and sends changed cells to the
+  terminal. Split layout and drawing use the same pane geometry.
+- **Input (`src/main.c`, `src/actions.c`, `src/prompt.c`)**. The main
+  loop feeds terminal bytes to the shared library and dispatches action
+  IDs, document input and prompt results. The editor owns command
+  execution, completion candidates and search state.
 - **Hierarchical Colorscheme Cache (`src/colorscheme.h`, `src/colorscheme.c`)**:
   - `colorscheme_get()` resolves dot-separated highlight groups (e.g., `constant.string` -> `constant`) and caches results in `group_cache[512]`.
 - **Async Shell & Encoding (`src/shell.c`, `src/encoding.c`)**:

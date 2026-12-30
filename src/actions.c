@@ -13,8 +13,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int g_text_rows = 24;
-
 /* -------------------------------------------------------------------------- */
 /* Action Implementations                                                     */
 /* -------------------------------------------------------------------------- */
@@ -44,10 +42,16 @@ static void act_cursor_end(editor_t *ed)   { cursor_end_doc(ed, ed->mark); }
 static void act_select_to_start(editor_t *ed) { cursor_start(ed, true); }
 static void act_select_to_end(editor_t *ed)   { cursor_end_doc(ed, true); }
 
-static void act_cursor_page_up(editor_t *ed)   { cursor_page(ed, -1, g_text_rows, ed->mark); }
-static void act_cursor_page_down(editor_t *ed) { cursor_page(ed, 1, g_text_rows, ed->mark); }
-static void act_select_page_up(editor_t *ed)   { cursor_page(ed, -1, g_text_rows, true); }
-static void act_select_page_down(editor_t *ed) { cursor_page(ed, 1, g_text_rows, true); }
+static int page_height(const editor_t *ed)
+{
+    return ed->active_view != NULL && ed->active_view->h > 0
+               ? ed->active_view->h : 24;
+}
+
+static void act_cursor_page_up(editor_t *ed)   { cursor_page(ed, -1, page_height(ed), ed->mark); }
+static void act_cursor_page_down(editor_t *ed) { cursor_page(ed, 1, page_height(ed), ed->mark); }
+static void act_select_page_up(editor_t *ed)   { cursor_page(ed, -1, page_height(ed), true); }
+static void act_select_page_down(editor_t *ed) { cursor_page(ed, 1, page_height(ed), true); }
 
 static void act_select_all(editor_t *ed) { cursor_select_all(ed); }
 static void act_deselect(editor_t *ed)   { ed->mark = false; cursor_deselect(ed); }
@@ -179,12 +183,8 @@ static void act_quit(editor_t *ed)
     bool dirty = ed->dirty;
     for (size_t i = 0; i < ed->tabs.count; i++) dirty |= tab_is_dirty(ed->tabs.tabs[i]);
     if (dirty) {
-        if (!ed->quit_armed) {
-            editor_set_message(ed,
-                "Unsaved changes: Ctrl+Q again to quit, Ctrl+S to save");
-            ed->quit_armed = true;
-            return;
-        }
+        prompt_open_discard_quit(ed);
+        return;
     }
     ed->running = false;
 }
@@ -216,6 +216,7 @@ static void act_shell_mode(editor_t *ed)
         return;
     }
     int rc = shell_run_interactive(ed->tty, NULL, false, true);
+    tam_tui_invalidate(ed->ui);
     editor_set_message(ed, "Shell exited (%d)", rc);
 }
 static bool is_help_view(const view_t *v)
@@ -293,6 +294,12 @@ static void act_unsplit(editor_t *ed)         { editor_unsplit(ed); }
 static void act_add_tab(editor_t *ed)         { editor_add_tab(ed, NULL); }
 static void act_next_tab(editor_t *ed)        { editor_next_tab(ed); }
 static void act_prev_tab(editor_t *ed)        { editor_prev_tab(ed); }
+void actions_select_tab(editor_t *ed, size_t index)
+{
+    if (index >= ed->tabs.count) return;
+    ed->tabs.active = index;
+    editor_set_active_view(ed, ed->tabs.tabs[index]->active_view);
+}
 static void act_first_tab(editor_t *ed)
 {
     if (ed->tabs.count > 0) {
@@ -462,7 +469,7 @@ static const action_def_t g_actions[] = {
     {"line-start", NULL, act_line_start},
     {"select-line-start", NULL, act_select_line_start},
     {"toggle-mark", NULL, act_toggle_mark},
-    {"cancel-mode", NULL, act_cancel},
+    {"cancel", "cancel-mode", act_cancel},
     {"kill-line", NULL, act_kill_line},
     {NULL, NULL, NULL}
 };
@@ -473,13 +480,16 @@ const char *actions_name_at(size_t index)
     return g_actions[index].name ? g_actions[index].name : "";
 }
 
-void actions_init(void) {}
-void actions_free(void) {}
-
 bool actions_execute(editor_t *ed, const char *name)
 {
     if (name == NULL || *name == '\0') return false;
 
+    if (strcmp(name, "reload-keys") == 0) return actions_reload(ed);
+    if (strncmp(name, "tab-", 4) == 0 && name[4] >= '0' &&
+        name[4] <= '9' && name[5] == '\0') {
+        actions_select_tab(ed, name[4] == '0' ? 9 : (size_t)(name[4] - '1'));
+        return true;
+    }
     if (strncmp(name, "command-edit:", 13) == 0) {
         prompt_open_command_prefill(ed, name + 13);
         return true;
@@ -615,6 +625,20 @@ static const keybind_entry_t g_keybindings[] = {
     {TAM_KEY_CHAR, 'J', TAM_MOD_ALT, "find-prev"},
     {TAM_KEY_CHAR, 't', TAM_MOD_ALT, "next-tab"},
     {TAM_KEY_CHAR, 'T', TAM_MOD_ALT, "prev-tab"},
+    {TAM_KEY_CHAR, 'n', TAM_MOD_ALT, "next-tab"},
+    {TAM_KEY_CHAR, 'p', TAM_MOD_ALT, "prev-tab"},
+    {TAM_KEY_CHAR, '1', TAM_MOD_ALT, "tab-1"},
+    {TAM_KEY_CHAR, '2', TAM_MOD_ALT, "tab-2"},
+    {TAM_KEY_CHAR, '3', TAM_MOD_ALT, "tab-3"},
+    {TAM_KEY_CHAR, '4', TAM_MOD_ALT, "tab-4"},
+    {TAM_KEY_CHAR, '5', TAM_MOD_ALT, "tab-5"},
+    {TAM_KEY_CHAR, '6', TAM_MOD_ALT, "tab-6"},
+    {TAM_KEY_CHAR, '7', TAM_MOD_ALT, "tab-7"},
+    {TAM_KEY_CHAR, '8', TAM_MOD_ALT, "tab-8"},
+    {TAM_KEY_CHAR, '9', TAM_MOD_ALT, "tab-9"},
+    {TAM_KEY_CHAR, '0', TAM_MOD_ALT, "tab-0"},
+    {TAM_KEY_CHAR, 'i', TAM_MOD_ALT, "next-split"},
+    {TAM_KEY_CHAR, 'I', TAM_MOD_ALT, "prev-split"},
     {TAM_KEY_DELETE, 0, TAM_MOD_CTRL, "delete-word-right"},
     {TAM_KEY_ENTER, 0, TAM_MOD_ALT, "insert-newline"},
 
@@ -624,10 +648,10 @@ static const keybind_entry_t g_keybindings[] = {
     {TAM_KEY_CHAR, 'm', TAM_MOD_ALT, "toggle-mark"},
     {TAM_KEY_CHAR, '.', TAM_MOD_ALT, "word-right"},
     {TAM_KEY_CHAR, ',', TAM_MOD_ALT, "word-left"},
-    {TAM_KEY_CHAR, 'n', TAM_MOD_ALT, "spawn-multi-cursor"},
+    {TAM_KEY_CHAR, 'N', TAM_MOD_ALT, "spawn-multi-cursor"},
     {TAM_KEY_CHAR, 'M', TAM_MOD_ALT, "spawn-multi-cursor-select"},
     {TAM_KEY_CHAR, 'x', TAM_MOD_ALT, "skip-multi-cursor"},
-    {TAM_KEY_CHAR, 'p', TAM_MOD_ALT, "remove-multi-cursor"},
+    {TAM_KEY_CHAR, 'P', TAM_MOD_ALT, "remove-multi-cursor"},
     {TAM_KEY_CHAR, 'c', TAM_MOD_ALT, "remove-all-multi-cursors"},
     {TAM_KEY_UP, 0, TAM_MOD_ALT | TAM_MOD_SHIFT, "spawn-multi-cursor-up"},
     {TAM_KEY_DOWN, 0, TAM_MOD_ALT | TAM_MOD_SHIFT, "spawn-multi-cursor-down"},
@@ -643,14 +667,17 @@ static const keybind_entry_t g_keybindings[] = {
     {TAM_KEY_F10, 0, 0, "quit"},
 
     /* Esc */
-    {TAM_KEY_ESC, 0, 0, "cancel-mode"},
+    {TAM_KEY_ESC, 0, 0, "cancel"},
 
     {TAM_KEY_NONE, 0, 0, NULL}
 };
 
+static const char *active_key(const editor_t *ed, const tam_key_event_t *event);
+
 const char *actions_lookup_key_description(const editor_t *ed, const tam_key_event_t *ev)
 {
     if (!ed || !ev) return NULL;
+    if (ed->bindings != NULL) return active_key(ed, ev);
     for (custom_keybind_t *ckb = ed->keybindings; ckb != NULL; ckb = ckb->next) {
         if (ckb->type == ev->type && ckb->mods == ev->mods) {
             if (ckb->type == TAM_KEY_CHAR && ckb->codepoint != 0) {
@@ -678,6 +705,10 @@ const char *actions_lookup_key_description(const editor_t *ed, const tam_key_eve
 void actions_open_keybindings_help(editor_t *ed)
 {
     if (!ed) return;
+    if (ed->ui != NULL) {
+        (void)tam_tui_help(ed->ui);
+        return;
+    }
     if (is_help_view(ed->active_view) && strcmp(ed->path, "help:keybindings") == 0 &&
         close_help_view(ed, ed->active_view)) return;
     tam_str_t out = tam_str_new("# tam-edit Keybindings\n\n");
@@ -751,79 +782,286 @@ static bool action_takes_key(const char *name)
     return find_action(name, strlen(name)) != NULL;
 }
 
-/* A field of a --binds line: no tabs or other control bytes. */
-static void put_field(const char *s, FILE *out)
+#define EDIT_CONTEXT "editor"
+#define COUNT(array) (sizeof(array) / sizeof((array)[0]))
+
+typedef struct {
+    char id[32];
+    char title[128];
+    char *payload;
+} legacy_action_t;
+
+typedef struct {
+    char title[64];
+    char keys[TAM_TUI_KEYS_MAX][64];
+} action_text_t;
+
+struct edit_bindings {
+    tam_tui_actions_t *shared;
+    action_text_t text[COUNT(g_actions) + 11];
+    size_t count;
+    legacy_action_t *legacy;
+    size_t nlegacy;
+};
+
+static const char *active_key(const editor_t *ed, const tam_key_event_t *event)
 {
-    for (; *s; s++)
-        fputc((unsigned char)*s < 0x20 || *s == 0x7f ? ' ' : *s, out);
+    return tam_tui_actions_lookup(ed->bindings->shared, EDIT_CONTEXT, event);
 }
 
-static void put_bind(tam_key_type_t type, uint32_t cp, unsigned mods,
-                     const char *action, FILE *out)
+static void free_bindings(struct edit_bindings *b)
 {
-    char key[64], title[256];
-    keybind_format_string(type, cp, mods, key, sizeof(key));
-    const action_def_t *def = find_action(action, strlen(action));
-    const char *name = def && def->name ? def->name : action;
-    snprintf(title, sizeof(title), "%s", name);
-    if (def && def->name) {
-        for (char *p = title; *p; p++)
+    if (b == NULL) return;
+    tam_tui_actions_free(b->shared);
+    for (size_t i = 0; i < b->nlegacy; i++) free(b->legacy[i].payload);
+    free(b->legacy);
+    free(b);
+}
+
+static int add_action(struct edit_bindings *b, const char *id,
+                      const char *title, unsigned flags)
+{
+    action_text_t *storage = &b->text[b->count++];
+    snprintf(storage->title, sizeof(storage->title), "%s", title ? title : id);
+    if (title == NULL) {
+        for (char *p = storage->title; *p; p++)
             if (*p == '-') *p = ' ';
-        title[0] = (char)toupper((unsigned char)title[0]);
+        storage->title[0] = (char)toupper((unsigned char)storage->title[0]);
     }
-    fputs("Editor\t", out);
-    put_field(key, out);
-    fputc('\t', out);
-    put_field(name, out);
-    fputc('\t', out);
-    put_field(title, out);
-    fputc('\n', out);
-}
-
-static bool same_key(tam_key_type_t type, uint32_t cp, unsigned mods,
-                     const custom_keybind_t *kb)
-{
-    return kb->type == type && kb->mods == mods &&
-           (type != TAM_KEY_CHAR || kb->codepoint == cp);
-}
-
-/* Whether a user binding earlier than stop (all of them for NULL) already
- * takes this key. */
-static bool taken(const custom_keybind_t *custom, const custom_keybind_t *stop,
-                  tam_key_type_t type, uint32_t cp, unsigned mods)
-{
-    for (const custom_keybind_t *kb = custom; kb != stop; kb = kb->next)
-        if (kb->action && same_key(type, cp, mods, kb) && action_takes_key(kb->action))
-            return true;
-    return false;
-}
-
-void actions_print_binds(const custom_keybind_t *custom, FILE *out)
-{
-    for (const custom_keybind_t *kb = custom; kb != NULL; kb = kb->next) {
-        if (!kb->action || (!action_takes_key(kb->action) &&
-                            strcmp(kb->action, "CloseHelp") != 0 &&
-                            strcmp(kb->action, "RemoveAllMultiCursors") != 0))
-            continue;
-        if (!taken(custom, kb, kb->type, kb->codepoint, kb->mods))
-            put_bind(kb->type, kb->codepoint, kb->mods, kb->action, out);
-    }
+    tam_tui_action_t a = {.id = id, .title = storage->title, .flags = flags};
+    size_t n = 0;
     for (size_t i = 0; g_keybindings[i].action != NULL; i++) {
-        const keybind_entry_t *kb = &g_keybindings[i];
-        if (!taken(custom, NULL, kb->type, kb->codepoint, kb->mods))
-            put_bind(kb->type, kb->codepoint, kb->mods, kb->action, out);
+        const keybind_entry_t *k = &g_keybindings[i];
+        if (strcmp(k->action, id) != 0) continue;
+        if (n == TAM_TUI_KEYS_MAX) return -1;
+        keybind_format_string(k->type, k->codepoint, k->mods,
+                              storage->keys[n], sizeof(storage->keys[n]));
+        a.keys[n] = storage->keys[n];
+        n++;
     }
+    return tam_tui_actions_add(b->shared, EDIT_CONTEXT, &a, 1);
+}
+
+static bool same_binding(const custom_keybind_t *a, const custom_keybind_t *b)
+{
+    return a->type == b->type && a->mods == b->mods && a->codepoint == b->codepoint;
+}
+
+static const char *legacy_id(struct edit_bindings *b, const custom_keybind_t *key)
+{
+    const action_def_t *def = find_action(key->action, strlen(key->action));
+    bool conditional = strcmp(key->action, "CloseHelp") == 0 ||
+                       strcmp(key->action, "RemoveAllMultiCursors") == 0;
+    if (def != NULL && !conditional) {
+        for (size_t i = 0; g_actions[i].func != NULL; i++)
+            if (g_actions[i].func == def->func && g_actions[i].name != NULL)
+                return def->name != NULL ? def->name : g_actions[i].name;
+    }
+    if (!conditional && !action_takes_key(key->action)) return "";
+
+    legacy_action_t *a = &b->legacy[b->nlegacy++];
+    snprintf(a->id, sizeof(a->id), "legacy-%x-%x-%x", (unsigned)key->type,
+             (unsigned)key->codepoint, key->mods);
+    a->payload = strdup(key->action);
+    if (a->payload == NULL) return NULL;
+    snprintf(a->title, sizeof(a->title), "%s", a->payload);
+    for (char *p = a->title; *p != '\0'; p++)
+        if ((unsigned char)*p < 0x20 || *p == 0x7f) *p = ' ';
+    tam_tui_action_t action = {.id = a->id, .title = a->title};
+    return tam_tui_actions_add(b->shared, EDIT_CONTEXT, &action, 1) == 0 ? a->id : NULL;
+}
+
+static int add_compatibility(struct edit_bindings *b, const custom_keybind_t *custom)
+{
+    size_t count = 0;
+    for (const custom_keybind_t *k = custom; k != NULL; k = k->next) count++;
+    if (count == 0) return tam_tui_actions_key_layer(b->shared, true, NULL, NULL);
+    b->legacy = calloc(count, sizeof(*b->legacy));
+    if (b->legacy == NULL) return -1;
+    tam_str_t lines = tam_str_new("");
+    if (lines == NULL) return -1;
+    for (const custom_keybind_t *k = custom; k != NULL; k = k->next) {
+        const custom_keybind_t *earlier = custom;
+        while (earlier != k && (!same_binding(k, earlier) || earlier->action == NULL ||
+               (!action_takes_key(earlier->action) &&
+                strcmp(earlier->action, "CloseHelp") != 0 &&
+                strcmp(earlier->action, "RemoveAllMultiCursors") != 0)))
+            earlier = earlier->next;
+        if (earlier != k || k->action == NULL) continue;
+        const char *id = legacy_id(b, k);
+        if (id == NULL) {
+            tam_str_free(lines);
+            return -1;
+        }
+        if (*id == '\0') continue;
+        char key[64];
+        keybind_format_string(k->type, k->codepoint, k->mods, key, sizeof(key));
+        char *scalar = strstr(key, "U+");
+        if (scalar != NULL) memmove(scalar + 1, scalar + 2, strlen(scalar + 2) + 1);
+        tam_str_t next = tam_str_cat_printf(lines, "bind tam-edit." EDIT_CONTEXT " %s %s\n", key, id);
+        if (next == NULL) {
+            tam_str_free(lines);
+            return -1;
+        }
+        lines = next;
+    }
+    int rc = tam_tui_actions_key_layer(b->shared, true, lines, "settings.ini [bindings]");
+    tam_str_free(lines);
+    return rc;
+}
+
+static struct edit_bindings *build_bindings(const custom_keybind_t *custom,
+                                            char *err, size_t cap, bool strict)
+{
+    static const struct { const char *id, *title; } hints[] = {
+        {"guidance", "Guide"}, {"quit", "Quit"}, {"execute", "Commands"},
+        {"save", "Save"}, {"find", "Find"},
+    };
+    static const char *const tabs[] = {
+        "tab-1", "tab-2", "tab-3", "tab-4", "tab-5",
+        "tab-6", "tab-7", "tab-8", "tab-9", "tab-0",
+    };
+    struct edit_bindings *b = calloc(1, sizeof(*b));
+    if (b == NULL) return NULL;
+    b->shared = tam_tui_actions_new("tam-edit");
+    if (b->shared == NULL) goto fail;
+    for (size_t i = 0; i < COUNT(hints); i++)
+        if (add_action(b, hints[i].id, hints[i].title, TAM_TUI_HINT) < 0) goto fail;
+    for (size_t i = 0; g_actions[i].func != NULL; i++) {
+        const char *id = g_actions[i].name;
+        if (id == NULL) continue;
+        size_t j = 0;
+        while (j < COUNT(hints) && strcmp(hints[j].id, id) != 0) j++;
+        if (j == COUNT(hints) && add_action(b, id, NULL, 0) < 0) goto fail;
+    }
+    for (size_t i = 0; i < COUNT(tabs); i++) {
+        char title[32];
+        snprintf(title, sizeof(title), "Tab %zu", i + 1);
+        if (add_action(b, tabs[i], title, 0) < 0) goto fail;
+    }
+    if (add_action(b, "reload-keys", "Reload keys", 0) < 0 ||
+        add_compatibility(b, custom) < 0) goto fail;
+
+    const char *prefix = getenv("TAM_EDIT_PREFIX");
+    if (tam_tui_actions_load(b->shared, true, prefix, err, cap) < 0) {
+        char key[64];
+        if (strict || !tam_tui_actions_key(b->shared, EDIT_CONTEXT, "quit",
+                                           key, sizeof(key))) goto fail;
+    }
+    return b;
+fail:
+    free_bindings(b);
+    return NULL;
+}
+
+static void activate_bindings(editor_t *ed, struct edit_bindings *next)
+{
+    tam_tui_use(ed->ui, next->shared, EDIT_CONTEXT);
+    free_bindings(ed->bindings);
+    ed->bindings = next;
+}
+
+bool actions_ui_init(editor_t *ed)
+{
+    char err[256] = "";
+    struct edit_bindings *next = build_bindings(ed->keybindings, err, sizeof(err), false);
+    if (err[0] != '\0') editor_set_message(ed, "%s", err);
+    if (next == NULL) return false;
+    activate_bindings(ed, next);
+    return true;
+}
+
+void actions_ui_free(editor_t *ed)
+{
+    free_bindings(ed->bindings);
+    ed->bindings = NULL;
+}
+
+bool actions_reload(editor_t *ed)
+{
+    if (ed->ui == NULL) return false;
+    char err[256] = "";
+    config_t config;
+    config_init_defaults(&config);
+    custom_keybind_t *custom = NULL;
+    config_load(&config, &custom);
+    struct edit_bindings *next = build_bindings(custom, err, sizeof(err), true);
+    if (next == NULL) {
+        keybinds_free(custom);
+        editor_set_message(ed, "%s", err[0] != '\0' ? err : "Cannot reload keys");
+        return true;
+    }
+    /* Avoid an overlay retaining an action string owned by the old table. */
+    if (!ed->prompt.active) tam_tui_dismiss(ed->ui);
+    keybinds_free(ed->keybindings);
+    ed->keybindings = custom;
+    activate_bindings(ed, next);
+    editor_set_message(ed, "Reloaded keys");
+    return true;
+}
+
+bool actions_reload_files(editor_t *ed)
+{
+    char err[256] = "";
+    int rc = tam_tui_actions_reload(ed->bindings->shared, err, sizeof(err));
+    editor_set_message(ed, "%s", rc == 0 ? "Reloaded keys" :
+                       err[0] != '\0' ? err : "Cannot reload keys");
+    return true;
+}
+
+int actions_keys_watch(editor_t *ed)
+{
+    return tam_tui_keys_watch(ed->bindings->shared);
+}
+
+bool actions_keys_signaled(editor_t *ed, int fd)
+{
+    return tam_tui_keys_signaled(ed->bindings->shared, fd);
+}
+
+static int write_binds(void *ctx, const char *bytes, size_t len)
+{
+    return fwrite(bytes, 1, len, ctx) == len ? 0 : -1;
+}
+
+int actions_print_binds(const custom_keybind_t *custom, FILE *out)
+{
+    char err[256] = "";
+    struct edit_bindings *b = build_bindings(custom, err, sizeof(err), false);
+    if (err[0] != '\0') fprintf(stderr, "tam-edit: %s\n", err);
+    if (b == NULL) return -1;
+    int rc = tam_tui_actions_binds(b->shared, write_binds, out);
+    free_bindings(b);
+    return rc;
+}
+
+static bool insert_key(editor_t *ed, const tam_key_event_t *key)
+{
+    if (key->type != TAM_KEY_CHAR || (key->mods & ~TAM_MOD_SHIFT) != 0 ||
+        key->codepoint < 0x20 || key->codepoint == 0x7f) return false;
+    ed->mark = false;
+    editor_insert_codepoint(ed, key->codepoint);
+    return true;
+}
+
+bool actions_handle_event(editor_t *ed, const tam_tui_event_t *event)
+{
+    if (event->type == TAM_TUI_EVENT_TEXT) return insert_key(ed, &event->key);
+    if (event->type != TAM_TUI_EVENT_ACTION) return false;
+    if (actions_execute(ed, event->action)) return true;
+    for (size_t i = 0; i < ed->bindings->nlegacy; i++) {
+        const legacy_action_t *a = &ed->bindings->legacy[i];
+        if (strcmp(a->id, event->action) == 0) {
+            if (actions_execute(ed, a->payload)) return true;
+            return actions_handle_key(ed, &event->key, page_height(ed));
+        }
+    }
+    return false;
 }
 
 bool actions_handle_key(editor_t *ed, const tam_key_event_t *ev, int text_rows)
 {
-    g_text_rows = text_rows > 0 ? text_rows : 24;
-
-    /* Reset quit confirmation on any key other than Ctrl+Q */
-    const char *binding = actions_lookup_key_description(ed, ev);
-    if (!binding || (strcmp(binding, "quit") != 0 && strcmp(binding, "Quit") != 0)) {
-        ed->quit_armed = false;
-    }
+    (void)text_rows;
 
     /* 1. Look up in custom user keybindings first */
     for (custom_keybind_t *ckb = ed->keybindings; ckb != NULL; ckb = ckb->next) {

@@ -73,6 +73,7 @@ typedef enum {
     PROMPT_GOTO,
     PROMPT_SAVE_AS,
     PROMPT_QUIT_CONFIRM,
+    PROMPT_DISCARD_QUIT,
     PROMPT_SHELL,
     PROMPT_REPLACE_CONFIRM,
     PROMPT_CONFIRM_RELOAD,
@@ -101,6 +102,7 @@ typedef struct {
     size_t        cx;        /* rune column cursor inside prompt */
     char          label[64]; /* prompt label, e.g. "Find: " or "> " */
     bool          active;
+    bool          ui_open;
     bool          manual_reload;
     uint64_t      view_id;
     size_t        palette_index;
@@ -181,7 +183,6 @@ typedef struct {
     char          *path;
     bool           crlf;
     bool           dirty;
-    bool           quit_armed;
     bool           mark;
     bool           force_redraw;
     bool           running;
@@ -192,12 +193,14 @@ typedef struct {
     config_t          config;
     colorscheme_t     colorscheme;
     custom_keybind_t *keybindings;
+    struct edit_bindings *bindings;
     tab_list_t        tabs;
     view_t           *active_view;
     uint64_t          drag_view; /* id of the view a mouse drag began in, or 0 */
 
     /* Milestone 4: TTY handle, background shell job, prompt histories */
     tam_tty_t        *tty;
+    tam_tui_t        *ui;
     shell_bg_t        bg_job;
     prompt_history_t  hist_cmd;
     prompt_history_t  hist_find;

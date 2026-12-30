@@ -32,16 +32,14 @@ LDFLAGS ?=
 VERSION := $(shell tr -d '[:space:]' < VERSION)
 PREFIX ?= $(HOME)/.local
 
-# Look for libtam in $(HOME)/.local/dev/lib/pkgconfig and $(PREFIX)/lib/pkgconfig if not already in system search path
-export PKG_CONFIG_PATH := $(HOME)/.local/dev/lib/pkgconfig:$(PREFIX)/lib/pkgconfig$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH))
+export PKG_CONFIG_PATH := $(PREFIX)/lib/pkgconfig$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH))
 
 # libtam is the only library dependency.
-LIBTAM_CFLAGS := $(shell $(PKG_CONFIG) --cflags libtam 2>/dev/null)
-LIBTAM_LIBS   := $(shell $(PKG_CONFIG) --libs libtam 2>/dev/null)
-# libtam 0.40.0 or later; the archive is a prerequisite so a libtam rebuild
-# relinks tam-edit.
-LIBTAM_OK     := $(shell $(PKG_CONFIG) --atleast-version=0.40.0 libtam 2>/dev/null && echo yes)
-LIBTAM_ARCHIVE := $(wildcard $(shell $(PKG_CONFIG) --variable=libdir libtam 2>/dev/null)/libtam.a)
+LIBTAM_MIN    := 0.58.0
+LIBTAM_CFLAGS := $(shell $(PKG_CONFIG) --cflags libtam-tui 2>/dev/null)
+LIBTAM_LIBS   := $(shell $(PKG_CONFIG) --libs libtam-tui 2>/dev/null)
+LIBTAM_OK     := $(shell $(PKG_CONFIG) --atleast-version=$(LIBTAM_MIN) libtam-tui 2>/dev/null && echo yes)
+LIBTAM_ARCHIVES := $(shell $(PKG_CONFIG) --variable=archives libtam-tui 2>/dev/null)
 
 BUILD = build
 BIN = $(BUILD)/tam-edit
@@ -68,7 +66,7 @@ $(BUILD):
 
 $(BUILD)/%.o: src/%.c Makefile | $(BUILD)
 	@test -n "$(LIBTAM_OK)" || { \
-		echo "tam-edit: libtam 0.40.0 or later not found; add its pkg-config directory to PKG_CONFIG_PATH" >&2; \
+		echo "tam-edit: libtam-tui $(LIBTAM_MIN) or later not found; add its pkg-config directory to PKG_CONFIG_PATH" >&2; \
 		exit 1; }
 	$(CC) $(CFLAGS) $(LIBTAM_CFLAGS) -MMD -MP -c $< -o $@
 
@@ -78,7 +76,7 @@ $(BUILD)/main.o $(BUILD)/render.o: VERSION
 $(BUILD)/data_%.o: data/%.c Makefile | $(BUILD)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-$(BIN): $(OBJS) $(DATA_OBJS) $(LIBTAM_ARCHIVE)
+$(BIN): $(OBJS) $(DATA_OBJS) $(LIBTAM_ARCHIVES)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(DATA_OBJS) $(LIBTAM_LIBS) -o $@
 
 gen-data:
@@ -102,10 +100,10 @@ $(BUILD)/test-asan-obj/%.o: %.c Makefile
 
 $(BUILD)/test-asan-obj/src/render.o: VERSION
 
-$(TEST_BIN): $(TEST_OBJS) $(LIBTAM_ARCHIVE) | $(BUILD)
+$(TEST_BIN): $(TEST_OBJS) $(LIBTAM_ARCHIVES) | $(BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(TEST_OBJS) $(LIBTAM_LIBS) -o $@
 
-$(TEST_ASAN_BIN): $(TEST_ASAN_OBJS) $(LIBTAM_ARCHIVE) | $(BUILD)
+$(TEST_ASAN_BIN): $(TEST_ASAN_OBJS) $(LIBTAM_ARCHIVES) | $(BUILD)
 	$(CC) $(CFLAGS) -fsanitize=address,undefined $(LDFLAGS) $(TEST_ASAN_OBJS) $(LIBTAM_LIBS) -o $@
 
 test:
@@ -175,7 +173,8 @@ _install:
 		install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/share/man/man1 $(DESTDIR)$(PREFIX)/share/applications && \
 		install -m 755 $(BIN) $(DESTDIR)$(PREFIX)/bin/tam-edit && \
 		install -m 644 docs/tam-edit.1 $(DESTDIR)$(PREFIX)/share/man/man1/tam-edit.1 && \
-		install -m 644 data/tam-edit.desktop $(DESTDIR)$(PREFIX)/share/applications/tam-edit.desktop'
+		install -m 644 data/tam-edit.desktop $(DESTDIR)$(PREFIX)/share/applications/tam-edit.desktop && \
+		install -Dm644 keys/tam-edit.keys $(DESTDIR)$(PREFIX)/share/tamlinux/keys/tam-edit.keys'
 
 uninstall:
 	+@$(RUN_SESSION) "tam-edit: uninstall" $(MAKE) --no-print-directory _uninstall
@@ -183,6 +182,7 @@ uninstall:
 _uninstall:
 	@$(RUN_STAGE) "Uninstall tam-edit" rm -f $(DESTDIR)$(PREFIX)/bin/tam-edit \
 		$(DESTDIR)$(PREFIX)/share/man/man1/tam-edit.1 \
-		$(DESTDIR)$(PREFIX)/share/applications/tam-edit.desktop
+		$(DESTDIR)$(PREFIX)/share/applications/tam-edit.desktop \
+		$(DESTDIR)$(PREFIX)/share/tamlinux/keys/tam-edit.keys
 
 -include $(OBJS:.o=.d) $(TEST_OBJS:.o=.d) $(TEST_ASAN_OBJS:.o=.d)

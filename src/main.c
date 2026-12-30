@@ -12,10 +12,6 @@
 #include <tam_uni.h>
 #include <tam_key.h>
 #include <tam_tty.h>
-/* 0.40.0 is the first libtam that asks the terminal for drags. */
-#if TAM_VERSION_MAJOR == 0 && TAM_VERSION_MINOR < 40
-#error "tam-edit needs libtam 0.40.0 or later"
-#endif
 
 #include <errno.h>
 #include <locale.h>
@@ -127,6 +123,81 @@ static int dump_syntax_file(const char *path)
     return 0;
 }
 
+static char *prompt_clipboard_get(void *ctx, size_t *len)
+{
+    (void)ctx;
+    return clipboard_get(len);
+}
+
+static void prompt_clipboard_set(void *ctx, const char *text, size_t len)
+{
+    editor_t *ed = ctx;
+    if (text != NULL) (void)clipboard_set(text, len, ed->tty_out_fd);
+}
+
+static bool dispatch(editor_t *ed, const tam_tui_event_t *ev, tam_str_t *paste)
+{
+    if (prompt_handle_event(ed, ev)) return true;
+    switch (ev->type) {
+    case TAM_TUI_EVENT_PASTE_BEGIN:
+        tam_str_free(*paste);
+        *paste = ed->prompt.active ? NULL : tam_str_new("");
+        return false;
+    case TAM_TUI_EVENT_PASTE:
+        if (*paste != NULL) {
+            tam_str_t next = tam_str_cat_len(*paste, ev->text, ev->len);
+            if (next == NULL) tam_str_free(*paste);
+            *paste = next;
+        }
+        return false;
+    case TAM_TUI_EVENT_PASTE_END:
+        if (*paste == NULL) return false;
+        editor_insert_text(ed, *paste, tam_str_len(*paste));
+        ed->mark = false;
+        tam_str_free(*paste);
+        *paste = NULL;
+        return true;
+    case TAM_TUI_EVENT_MOUSE:
+        if (ed->prompt.active || tam_tui_too_small(ed->ui)) return false;
+        return mouse_handle_event(ed, &ev->key);
+    case TAM_TUI_EVENT_TAB:
+        ed->drag_view = 0;
+        actions_select_tab(ed, ev->index);
+        return true;
+    case TAM_TUI_EVENT_ACTION:
+        if (ev->clicked) ed->drag_view = 0;
+        return actions_handle_event(ed, ev);
+    case TAM_TUI_EVENT_TEXT:
+        return actions_handle_event(ed, ev);
+    case TAM_TUI_EVENT_REDRAW:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static bool handle_input(editor_t *ed, tam_str_t *paste,
+                          const unsigned char *bytes, size_t len)
+{
+    bool draw = false;
+    while (len > 0 && ed->running && !g_stop) {
+        int took = tam_tui_feed(ed->ui, bytes, len);
+        if (took < 0) break;
+        bytes += took;
+        len -= (size_t)took;
+        tam_tui_event_t ev;
+        bool received = false;
+        while (ed->running && !g_stop && tam_tui_next(ed->ui, &ev) == 1) {
+            received = true;
+            bool changed = dispatch(ed, &ev, paste);
+            prompt_sync_ui(ed);
+            draw |= changed;
+        }
+        if (took == 0 && !received) break;
+    }
+    return draw;
+}
+
 int main(int argc, char **argv)
 {
     const char *files[64];
@@ -148,9 +219,9 @@ int main(int argc, char **argv)
             custom_keybind_t *custom = NULL;
             config_init_defaults(&cfg);
             config_load(&cfg, &custom);
-            actions_print_binds(custom, stdout);
+            int rc = actions_print_binds(custom, stdout);
             keybinds_free(custom);
-            return fflush(stdout) == 0 ? 0 : 1;
+            return rc == 0 && fflush(stdout) == 0 ? 0 : 1;
         }
         if (strcmp(argv[i], "--check-config") == 0) {
             const char *cfg_path = (i + 1 < argc && argv[i + 1][0] != '-') ? argv[++i] : NULL;
@@ -197,7 +268,6 @@ int main(int argc, char **argv)
 
     editor_t ed;
     editor_init(&ed);
-    actions_init();
     clipboard_init();
 
     if (file_count > 0) {
@@ -238,29 +308,36 @@ int main(int argc, char **argv)
     ed.tty = &tty;
     ed.tty_out_fd = tty.out_fd;
 
-    install_signals();
-    /* Restore the terminal on a crash, a signal we do not handle, or an exit
-     * that skips tam_tty_close. */
-    tam_tty_install_restore(&tty);
-    int winch_fd = tam_tty_watch_resize(&tty);
-
-    tam_tty_alt_screen(&tty, true);
-    tam_tty_raw(&tty, true);
-    tam_tty_paste(&tty, true);
-    tam_tty_mouse(&tty, true);
-
-    renderer_t ren;
-    renderer_init(&ren);
-
-    tam_key_parser_t keys;
-    tam_key_init(&keys);
-
-    bool need_draw = true;
-    bool in_paste  = false;
     const char *term = getenv("TERM");
-    bool ctrl_backspace = term && strcmp(term, "linux") != 0 &&
+    bool console = term != NULL && strcmp(term, "linux") == 0;
+    tam_tui_colors_t colors = TAM_TUI_COLORS_AUTO;
+    if (getenv("NO_COLOR") != NULL) colors = TAM_TUI_COLORS_NONE;
+    else if (console) colors = TAM_TUI_COLORS_8;
+    else if (ed.config.truecolor == TRUECOLOR_ON) colors = TAM_TUI_COLORS_256;
+    const tam_tui_options_t options = {
+        .tty = &tty, .editor_input = true, .colors = colors,
+        .ctrl_backspace = term && !console &&
                           (strcmp(term, "tam-last") == 0 ||
-                           (tty.saved_termios && tty.saved.c_cc[VERASE] == 0x7F));
+                           (tty.saved_termios && tty.saved.c_cc[VERASE] == 0x7f)),
+    };
+    ed.ui = tam_tui_open(&options);
+    if (ed.ui == NULL || !actions_ui_init(&ed)) {
+        if (ed.ui != NULL) tam_tui_close(ed.ui);
+        else tam_tty_close(&tty);
+        fprintf(stderr, "tam-edit: %s\n",
+                ed.message[0] != '\0' ? ed.message : "cannot start the terminal interface");
+        editor_free(&ed);
+        clipboard_free();
+        syntax_registry_free();
+        return 1;
+    }
+
+    tam_tui_clipboard(ed.ui, prompt_clipboard_get, prompt_clipboard_set, &ed);
+    install_signals();
+    int winch_fd = tam_tty_watch_resize(&tty);
+    int keys_fd = actions_keys_watch(&ed);
+    bool need_draw = true;
+    bool io_error = false;
     tam_str_t paste_buf = NULL;
     unsigned char buf[512];
 
@@ -271,7 +348,7 @@ int main(int argc, char **argv)
              * with exactly the modes we had. */
             g_suspend = 0;
             tam_tty_job_stop(&tty);
-            ren.force_redraw = true;
+            tam_tui_invalidate(ed.ui);
             need_draw = true;
         }
 
@@ -288,8 +365,16 @@ int main(int argc, char **argv)
         }
 
         if (need_draw) {
-            editor_layout(&ed, tty.rows, tty.cols);
-            render_draw(&ren, &ed, &tty);
+            prompt_sync_ui(&ed);
+            tam_tui_rect_t screen = tam_tui_screen(ed.ui);
+            if ((screen.rows != tty.rows || screen.cols != tty.cols) &&
+                tam_tui_resize(ed.ui, tty.rows, tty.cols) == 0)
+                screen = tam_tui_screen(ed.ui);
+            editor_layout(&ed, screen.rows, screen.cols);
+            if (render_draw(&ed, ed.ui) < 0) {
+                io_error = true;
+                break;
+            }
             need_draw = false;
         }
 
@@ -301,53 +386,41 @@ int main(int argc, char **argv)
                 continue;
             }
         }
-        if (tam_key_pending(&keys) > 0) {
+        if (tam_tui_waiting(ed.ui)) {
             if (timeout_ms < 0 || timeout_ms > 50) timeout_ms = 50;
         }
 
-        struct pollfd fds[3];
-        nfds_t nfds = 2;
-        fds[0].fd = STDIN_FILENO;
-        fds[0].events = POLLIN;
-        fds[0].revents = 0;
-        fds[1].fd = winch_fd;
-        fds[1].events = POLLIN;
-        fds[1].revents = 0;
-        if (ed.bg_job.active && ed.bg_job.pipe_fd >= 0) {
-            fds[2].fd = ed.bg_job.pipe_fd;
-            fds[2].events = POLLIN;
-            fds[2].revents = 0;
-            nfds = 3;
-        }
+        struct pollfd fds[] = {
+            {STDIN_FILENO, POLLIN, 0}, {winch_fd, POLLIN, 0},
+            {ed.bg_job.active ? ed.bg_job.pipe_fd : -1, POLLIN, 0},
+            {keys_fd, POLLIN, 0},
+        };
 
-        int prc = poll(fds, nfds, timeout_ms);
+        int prc = poll(fds, sizeof(fds) / sizeof(fds[0]), timeout_ms);
         if (prc < 0) {
             if (errno == EINTR) continue;
             break;
         }
         if (prc == 0) {
-            if (tam_key_pending(&keys) > 0) {
-                tam_key_event_t ev;
-                while (tam_key_timeout(&keys, &ev) == 1) {
-                    if (ed.prompt.active) {
-                        prompt_handle_key(&ed, &ev);
-                    } else {
-                        actions_handle_key(&ed, &ev, render_text_rows(&tty));
-                    }
-                    need_draw = true;
-                    if (!ed.running || g_stop) break;
-                }
+            tam_tui_event_t ev;
+            if (tam_tui_waiting(ed.ui) && tam_tui_timeout(ed.ui, &ev) == 1) {
+                do {
+                    need_draw |= dispatch(&ed, &ev, &paste_buf);
+                    prompt_sync_ui(&ed);
+                } while (ed.running && !g_stop && tam_tui_next(ed.ui, &ev) == 1);
             }
             continue;
         }
 
         if (fds[1].revents != 0 && tam_tty_resized(&tty)) {
-            editor_layout(&ed, tty.rows, tty.cols);
-            ren.force_redraw = true;
+            ed.drag_view = 0;
             need_draw = true;
         }
-
-        if (nfds == 3 && (fds[2].revents & (POLLIN | POLLHUP | POLLERR))) {
+        if ((fds[3].revents & POLLIN) && actions_keys_signaled(&ed, keys_fd)) {
+            actions_reload_files(&ed);
+            need_draw = true;
+        }
+        if (fds[2].revents & (POLLIN | POLLHUP | POLLERR)) {
             if (!shell_bg_poll_read(&ed.bg_job)) {
                 if (ed.bg_job.timed_out) {
                     editor_set_message(&ed, "Command timed out: %s", ed.bg_job.cmd_desc);
@@ -388,96 +461,15 @@ int main(int argc, char **argv)
             break;
         }
 
-        size_t b_len = (size_t)n;
-        size_t b_idx = 0;
-
-        while (b_idx < b_len && ed.running && !g_stop) {
-            /* Ctrl+Backspace arrives as a bare 0x08 on terminals that send
-             * 0x7F for Backspace; tam_key reports both as Backspace. */
-            if (ctrl_backspace && !in_paste && buf[b_idx] == 0x08 &&
-                tam_key_pending(&keys) == 0) {
-                tam_key_event_t ev = {.type = TAM_KEY_BACKSPACE, .mods = TAM_MOD_CTRL};
-                if (ed.prompt.active) prompt_handle_key(&ed, &ev);
-                else actions_handle_key(&ed, &ev, render_text_rows(&tty));
-                b_idx++;
-                need_draw = true;
-                continue;
-            }
-            size_t end = b_idx + 1;
-            if (ctrl_backspace) {
-                while (end < b_len && buf[end] != 0x08) end++;
-            } else {
-                end = b_len;
-            }
-
-            /* The parser takes what fits; take its events, then feed the
-             * rest. */
-            while (b_idx < end) {
-                int took = tam_key_feed(&keys, buf + b_idx, end - b_idx);
-                if (took < 0) {
-                    b_idx = end;
-                    break;
-                }
-                b_idx += (size_t)took;
-
-                tam_key_event_t ev;
-                while (tam_key_next(&keys, &ev) == 1) {
-                    switch (ev.type) {
-                    case TAM_KEY_PASTE_BEGIN:
-                        in_paste = true;
-                        tam_str_free(paste_buf);
-                        paste_buf = tam_str_new("");
-                        break;
-                    case TAM_KEY_PASTE:
-                        if (paste_buf) {
-                            tam_str_t next = tam_str_cat_len(paste_buf, ev.text, ev.len);
-                            if (!next) tam_str_free(paste_buf);
-                            paste_buf = next;
-                        }
-                        break;
-                    case TAM_KEY_PASTE_END:
-                        in_paste = false;
-                        if (paste_buf) {
-                            if (ed.prompt.active)
-                                prompt_paste_text(&ed, paste_buf, tam_str_len(paste_buf));
-                            else {
-                                editor_insert_text(&ed, paste_buf, tam_str_len(paste_buf));
-                                ed.mark = false;
-                            }
-                        }
-                        tam_str_free(paste_buf);
-                        paste_buf = NULL;
-                        need_draw = true;
-                        break;
-                    case TAM_KEY_MOUSE:
-                        if (mouse_handle_event(&ed, &ev)) need_draw = true;
-                        break;
-                    default:
-                        if (ed.prompt.active) {
-                            prompt_handle_key(&ed, &ev);
-                        } else {
-                            actions_handle_key(&ed, &ev, render_text_rows(&tty));
-                        }
-                        need_draw = true;
-                        break;
-                    }
-                    if (!ed.running || g_stop) break;
-                }
-            }
-        }
+        need_draw |= handle_input(&ed, &paste_buf, buf, (size_t)n);
     }
 
     tam_str_free(paste_buf);
-    tam_tty_mouse(&tty, false);
-    tam_tty_paste(&tty, false);
-    tam_tty_alt_screen(&tty, false);
-    tam_tty_raw(&tty, false);
-    tam_tty_close(&tty);
-
-    renderer_free(&ren);
+    if (keys_fd >= 0) close(keys_fd);
+    tam_tui_close(ed.ui);
+    actions_ui_free(&ed);
     editor_free(&ed);
     clipboard_free();
-    actions_free();
     syntax_registry_free();
 
     if (g_stop) {
@@ -486,5 +478,5 @@ int main(int argc, char **argv)
         (void)ignored;
     }
 
-    return 0;
+    return io_error ? 1 : 0;
 }

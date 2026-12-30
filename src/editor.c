@@ -687,12 +687,12 @@ void editor_set_active_view(editor_t *ed, view_t *v)
 
 void view_ensure_cursor_visible(view_t *v, const config_t *cfg)
 {
-    if (v == NULL || v->buf == NULL || cfg == NULL || v->w <= 1 || v->h <= 1) {
+    if (v == NULL || v->buf == NULL || cfg == NULL || v->w <= 0 || v->h <= 0) {
         return;
     }
     buffer_t *b = v->buf;
 
-    int text_rows = v->h > 1 ? v->h - 1 : 1;
+    int text_rows = v->h;
     int tabsize = cfg->tabsize > 0 ? cfg->tabsize : 4;
 
     int gw = 0;
@@ -794,20 +794,12 @@ static void pane_ensure_cursors_visible(pane_node_t *node, const config_t *cfg)
 void editor_layout(editor_t *ed, int rows, int cols)
 {
     if (ed == NULL) return;
-    if (rows < 4) rows = 4;
-    if (cols < 2) cols = 2;
-
-    bool show_tabbar = (ed->config.tabbar == TABBAR_ON) ||
-                       (ed->config.tabbar == TABBAR_AUTO && ed->tabs.count > 1);
-    int content_top = show_tabbar ? 1 : 0;
-    int bottom_prompt_row = rows - 2;
-    int content_height = bottom_prompt_row - content_top;
-    if (content_height < 1) content_height = 1;
+    tam_tui_rect_t body = {1, 0, rows > 2 ? rows - 2 : 0, cols};
 
     editor_sync_to_active(ed);
     if (ed->tabs.count > 0 && ed->tabs.active < ed->tabs.count) {
         tab_t *cur_tab = ed->tabs.tabs[ed->tabs.active];
-        pane_layout(cur_tab->root, 0, content_top, cols, content_height);
+        pane_layout(cur_tab->root, body, ed->active_view);
         pane_ensure_cursors_visible(cur_tab->root, &ed->config);
         if (ed->active_view != NULL) {
             ed->top_line = ed->active_view->top_line;

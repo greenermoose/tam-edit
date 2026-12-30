@@ -43,6 +43,14 @@ roadmap until Fred decides whether any should be built.
     insufficient.
   - Full grapheme-cluster segmentation and emoji sequences.
 
+## Shared terminal interface (1.6.0)
+
+`libtam-tui` supplies the shared screen, tabs, split lines, footer,
+commands, Guide and prompts. The editor draws its themed document cells
+into that frame and keeps its undo, cursor and syntax state.
+Shared key files reload during editing and override legacy INI bindings.
+See [keybindings](../keys/keybindings.md) for the tab and cursor migration.
+
 ## Acceptance
 
 1.5.0: above. The others: defined per extension if and when Fred

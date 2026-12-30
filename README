@@ -67,15 +67,15 @@ WHAT TAM-EDIT CHANGES FROM MICRO
 
 BUILDING
 
-Requires a C17 compiler, make, pkg-config and libtam 0.20.7 or later.
+Requires a C17 compiler, make, pkg-config and libtam-tui 0.58.0 or later.
 
   make                 # build/tam-edit
   make test            # unit tests
   make check-deps      # fail if anything other than libc is linked
-  make install PREFIX=$HOME/.local/dev
+  make install PREFIX=$HOME/.local
   make uninstall
 
-Run it as tam-edit FILE. PREFIX defaults to $HOME/.local/dev and the
+Run it as tam-edit FILE. PREFIX defaults to $HOME/.local and the
 install targets respect DESTDIR. If libtam is outside pkg-config's search
 path, add its pkgconfig directory to PKG_CONFIG_PATH.
 

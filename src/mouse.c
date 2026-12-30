@@ -19,12 +19,6 @@ static int gutter_width(const editor_t *ed, const view_t *v)
     return gw >= v->w / 2 ? 0 : gw;
 }
 
-/* The last row of a view is its status line. */
-static int text_rows(const view_t *v)
-{
-    return v->h > 1 ? v->h - 1 : 1;
-}
-
 /* The document position shown at a text cell of the view. Row -1 is the row
  * above the text and row text_rows() the one below it, so that a drag there
  * brings one more row into sight. A negative cell lies left of the text. */
@@ -92,24 +86,6 @@ static void place_cursor(editor_t *ed, loc_t loc)
     ed->active_view->pointer_loc = (loc_t){ed->cx_line, ed->cx_col};
 }
 
-static bool click_tab(editor_t *ed, int x)
-{
-    int col = 1;
-    for (size_t i = 0; i < ed->tabs.count; i++) {
-        tab_t *t = ed->tabs.tabs[i];
-        char title[128];
-        tab_get_title(t, title, sizeof(title));
-        int tab_w = (int)strlen(title) + (tab_is_dirty(t) ? 6 : 4);
-        if (x >= col && x < col + tab_w) {
-            ed->tabs.active = i;
-            editor_set_active_view(ed, t->active_view);
-            break;
-        }
-        col += tab_w + 1;
-    }
-    return true;
-}
-
 /* Extend the selection to the pointer. The drag stays with the view it began
  * in, and stops if that view is no longer the active one. */
 static bool drag_to(editor_t *ed, const tab_t *tab, int x, int y)
@@ -121,7 +97,7 @@ static bool drag_to(editor_t *ed, const tab_t *tab, int x, int y)
         return false;
     }
 
-    int rows = text_rows(v);
+    int rows = v->h;
     int row = y - 1 - v->y;
     int cell = x - 1 - v->x - gutter_width(ed, v);
     if (!ed->sel.active) ed->sel.anchor = (loc_t){ed->cx_line, ed->cx_col};
@@ -130,7 +106,7 @@ static bool drag_to(editor_t *ed, const tab_t *tab, int x, int y)
     /* The pointer cannot go above the terminal's first row or beyond its last
      * column, so there the edge itself scrolls: the top once an upward drag
      * has reached it, so that text on the first row can still be selected. */
-    if (row == 0 && v->y == 0 && ed->cx_line == v->top_line &&
+    if (row == 0 && v->y == 1 && ed->cx_line == v->top_line &&
         ed->sel.anchor.line > v->top_line)
         row = -1;
     if (row < 0) row = v->top_line > 0 ? -1 : 0;
@@ -186,7 +162,8 @@ bool mouse_handle_event(editor_t *ed, const tam_key_event_t *ev)
         if (ev->mods != 0) return false;
         bool dragging = ed->drag_view != 0;
         view_t *over = pane_hit_test(tab->root, x - 1, y - 1);
-        if (!dragging && over != NULL && over != ed->active_view)
+        if (!dragging && over == NULL) return false;
+        if (!dragging && over != ed->active_view)
             editor_set_active_view(ed, over);
         cursor_move(ed, 0, ev->button == TAM_MOUSE_WHEEL_UP ? -3 : 3, dragging);
         ed->mark = false;
@@ -195,23 +172,17 @@ bool mouse_handle_event(editor_t *ed, const tam_key_event_t *ev)
 
     /* A button went down. */
     ed->drag_view = 0;
-    bool show_tabbar = ed->config.tabbar == TABBAR_ON ||
-                       (ed->config.tabbar == TABBAR_AUTO && ed->tabs.count > 1);
-    bool on_tabbar = show_tabbar && y == 1;
     if (ev->button == TAM_MOUSE_RIGHT) {
-        if (ev->mods != 0 || on_tabbar) return false;
+        if (ev->mods != 0 || y == 1) return false;
         return right_click(ed, tab, x, y);
     }
     ed->mark = false;
-    if (on_tabbar && ev->button == TAM_MOUSE_LEFT && ev->mods == 0)
-        return click_tab(ed, x);
-
     view_t *v = pane_hit_test(tab->root, x - 1, y - 1);
     if (v == NULL) return true;
     if (v != ed->active_view) editor_set_active_view(ed, v);
     if (v->buf == NULL || ev->button != TAM_MOUSE_LEFT) return true;
 
-    int rows = text_rows(v);
+    int rows = v->h;
     int row = y - 1 - v->y;
     bool in_text = row < rows;
     if (!in_text) row = rows - 1;

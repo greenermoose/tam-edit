@@ -496,7 +496,7 @@ static void test_scroll_without_render(void)
         editor_insert_text(&ed, "0123456789abcdefghijklmnopqrstuvwxyz\n", 37);
     }
 
-    /* Size viewport via editor_layout (rows=10 -> content_height=8 -> text_rows=7, cols=20) */
+    /* A title row and footer leave eight rows for text. */
     cursor_start(&ed, false);
     editor_layout(&ed, 10, 20);
     CHECK(ed.top_line == 0 && ed.left_col == 0);
@@ -504,8 +504,8 @@ static void test_scroll_without_render(void)
     /* Move down past viewport without calling render_draw */
     cursor_move(&ed, 0, 15, false);
     CHECK(ed.cx_line == 15);
-    CHECK(ed.top_line == 10); /* 15 + sm(1) - text_rows(7) + 1 == 10 */
-    CHECK(ed.active_view->top_line == 10);
+    CHECK(ed.top_line == 9); /* 15 + sm(1) - text_rows(8) + 1 == 9 */
+    CHECK(ed.active_view->top_line == 9);
 
     /* Move right past viewport without calling render_draw */
     cursor_end(&ed, false);
@@ -522,14 +522,11 @@ static void test_scroll_without_render(void)
     ed.active_view->softwrap = false;
     ed.top_line = 0;
     ed.active_view->top_line = 0;
-    renderer_t ren;
-    renderer_init(&ren);
-    renderer_resize(&ren, 10, 20);
-    tam_tty_t tty = {.rows = 10, .cols = 20, .out_fd = -1};
-    render_draw(&ren, &ed, &tty);
+    tam_tui_t *ui = tam_tui_open(&(tam_tui_options_t){.rows = 10, .cols = 20});
+    CHECK(ui != NULL && render_draw(&ed, ui) == 0);
     CHECK(ed.top_line == 0);
     CHECK(ed.active_view->top_line == 0);
-    renderer_free(&ren);
+    tam_tui_close(ui);
 
     editor_free(&ed);
     printf("  [PASS] test_scroll_without_render\n");
@@ -639,17 +636,17 @@ static void test_print_binds(void)
     custom_keybind_t top = {TAM_KEY_CHAR, 's', TAM_MOD_CTRL, "Redo", &old};
     FILE *f = tmpfile();
     assert(f);
-    actions_print_binds(&top, f);
+    assert(actions_print_binds(&top, f) == 0);
     char text[16384];
     rewind(f);
     size_t n = fread(text, 1, sizeof(text) - 1, f);
     text[n] = '\0';
     fclose(f);
-    assert(strstr(text, "Editor\tCtrl+S\tredo\tRedo\n"));
+    assert(strstr(text, "editor\tCtrl+S\tredo\tRedo\n"));
     assert(!strstr(text, "Ctrl+S\tsave"));
     assert(!strstr(text, "Ctrl+S\tquit"));
     /* An unknown action leaves the key with its default. */
-    assert(strstr(text, "Editor\tCtrl+O\topen\tOpen\n"));
+    assert(strstr(text, "editor\tCtrl+O\topen\tOpen\n"));
     assert(!strstr(text, "no-such-action"));
 }
 

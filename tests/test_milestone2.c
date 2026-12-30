@@ -39,7 +39,7 @@ static void test_pane_split_tree(void)
     CHECK(root != NULL);
     CHECK(root->type == PANE_LEAF);
 
-    pane_layout(root, 0, 0, 80, 24);
+    pane_layout(root, (tam_tui_rect_t){0, 0, 24, 80}, v1);
     CHECK(v1->w == 80 && v1->h == 24);
 
     /* Vertical split */
@@ -50,7 +50,7 @@ static void test_pane_split_tree(void)
     CHECK(root->type == PANE_SPLIT_V);
     CHECK(root->child1 != NULL && root->child2 != NULL);
 
-    pane_layout(root, 0, 0, 80, 24);
+    pane_layout(root, (tam_tui_rect_t){0, 0, 24, 80}, v2);
     CHECK(v1->w + v2->w + 1 == 80);
     CHECK(v1->h == 24 && v2->h == 24);
     CHECK(v2->x == v1->w + 1);
@@ -70,9 +70,15 @@ static void test_pane_split_tree(void)
     pane_node_t *n3 = pane_split(n2, PANE_SPLIT_H, v3);
     CHECK(n3 != NULL);
 
-    pane_layout(root, 0, 0, 80, 24);
-    CHECK(v2->h + v3->h == 24);
+    pane_layout(root, (tam_tui_rect_t){0, 0, 24, 80}, v3);
+    CHECK(v2->h + v3->h + 1 == 24);
     CHECK(pane_next_view(root, v2) == v3);
+
+    pane_layout(root, (tam_tui_rect_t){0, 0, 5, 20}, v3);
+    CHECK(v1->w == 0 && v3->w == 20);
+    CHECK(pane_hit_test(root, 10, v3->y) == v3);
+    pane_layout(root, (tam_tui_rect_t){0, 0, 24, 80}, v3);
+    CHECK(v1->w > 0);
 
     /* Close split v3 */
     pane_node_t *new_root = NULL;

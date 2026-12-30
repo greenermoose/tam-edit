@@ -16,6 +16,7 @@ void prompt_open_find_literal(editor_t *ed);
 void prompt_open_goto(editor_t *ed);
 void prompt_open_save_as(editor_t *ed);
 void prompt_open_quit_confirm(editor_t *ed);
+void prompt_open_discard_quit(editor_t *ed);
 void prompt_open_shell(editor_t *ed);
 void prompt_open_replace_confirm(editor_t *ed);
 void prompt_open_confirm_reload(editor_t *ed, const char *path, bool manual);
@@ -23,6 +24,8 @@ void prompt_open_show_key(editor_t *ed);
 void prompt_close(editor_t *ed);
 
 bool prompt_handle_key(editor_t *ed, const tam_key_event_t *ev);
+bool prompt_sync_ui(editor_t *ed);
+bool prompt_handle_event(editor_t *ed, const tam_tui_event_t *event);
 void prompt_execute_command(editor_t *ed, const char *cmd);
 
 #endif

@@ -78,7 +78,8 @@ pane_node_t *pane_split(pane_node_t *target, pane_type_t type, view_t *new_view)
     leaf1->parent = target;
     leaf2->parent = target;
 
-    pane_layout(target, target->x, target->y, target->w, target->h);
+    pane_layout(target, (tam_tui_rect_t){target->y, target->x, target->h, target->w},
+                new_view);
     return leaf2;
 }
 
@@ -115,54 +116,56 @@ pane_node_t *pane_close(pane_node_t *root, pane_node_t *target, pane_node_t **ne
     free(parent);
 
     if (*new_root != NULL) {
-        pane_layout(*new_root, (*new_root)->x, (*new_root)->y,
-                    (*new_root)->w, (*new_root)->h);
+        pane_node_t *next = *new_root;
+        pane_layout(next, (tam_tui_rect_t){next->y, next->x, next->h, next->w}, NULL);
     }
 
     return *new_root;
 }
 
-void pane_layout(pane_node_t *node, int x, int y, int w, int h)
+void pane_split_areas(const pane_node_t *node, const view_t *focused,
+                      tam_tui_t *ui, tam_tui_rect_t *areas)
+{
+    bool stacked = node->type == PANE_SPLIT_H;
+    bool right = pane_find_view(node->child2, focused) != NULL;
+    int first = (int)(node->ratio * 1000);
+    int minimum = stacked ? 2 : 12;
+    const tam_tui_pane_t panes[] = {
+        {minimum, first, !right},
+        {minimum, 1000 - first, right},
+    };
+    tam_tui_rect_t area = {node->y, node->x, node->h, node->w};
+    tam_tui_direction_t direction = stacked ? TAM_TUI_STACKED : TAM_TUI_SIDE_BY_SIDE;
+    if (ui != NULL) {
+        tam_tui_rect_t painted[2];
+        (void)tam_tui_split(ui, area, direction, panes, 2, painted);
+    } else {
+        (void)tam_tui_split_layout(area, direction, panes, 2, areas);
+    }
+}
+
+void pane_layout(pane_node_t *node, tam_tui_rect_t area, const view_t *focused)
 {
     if (node == NULL) return;
-    node->x = x;
-    node->y = y;
-    node->w = w;
-    node->h = h;
+    node->x = area.col;
+    node->y = area.row;
+    node->w = area.cols;
+    node->h = area.rows;
 
     if (node->type == PANE_LEAF) {
         if (node->view != NULL) {
-            node->view->x = x;
-            node->view->y = y;
-            node->view->w = w;
-            node->view->h = h;
+            node->view->x = area.col;
+            node->view->y = area.row;
+            node->view->w = area.cols;
+            node->view->h = area.rows;
         }
         return;
     }
 
-    if (node->type == PANE_SPLIT_V) {
-        /* Vertical split: child1 on left, child2 on right, separated by 1 col */
-        int avail = w > 1 ? w - 1 : 1;
-        int w1 = (int)(avail * node->ratio);
-        if (w1 < 1) w1 = 1;
-        if (w1 >= avail) w1 = avail - 1;
-        int w2 = avail - w1;
-        if (w2 < 1) w2 = 1;
-
-        pane_layout(node->child1, x, y, w1, h);
-        pane_layout(node->child2, x + w1 + 1, y, w2, h);
-    } else if (node->type == PANE_SPLIT_H) {
-        /* Horizontal split: child1 on top, child2 on bottom */
-        int avail = h > 1 ? h : 1;
-        int h1 = (int)(avail * node->ratio);
-        if (h1 < 1) h1 = 1;
-        if (h1 >= avail) h1 = avail - 1;
-        int h2 = avail - h1;
-        if (h2 < 1) h2 = 1;
-
-        pane_layout(node->child1, x, y, w, h1);
-        pane_layout(node->child2, x, y + h1, w, h2);
-    }
+    tam_tui_rect_t children[2];
+    pane_split_areas(node, focused, NULL, children);
+    pane_layout(node->child1, children[0], focused);
+    pane_layout(node->child2, children[1], focused);
 }
 
 static void collect_views(pane_node_t *node, view_t **list, size_t *count, size_t max_count)
@@ -225,7 +228,7 @@ view_t *pane_hit_test(pane_node_t *node, int screen_x, int screen_y)
     return pane_hit_test(node->child2, screen_x, screen_y);
 }
 
-pane_node_t *pane_find_view(pane_node_t *node, view_t *v)
+pane_node_t *pane_find_view(pane_node_t *node, const view_t *v)
 {
     if (node == NULL || v == NULL) return NULL;
     if (node->type == PANE_LEAF) {

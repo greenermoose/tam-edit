@@ -3,124 +3,39 @@ WHATNOW
 What tam-edit is doing now and what comes next. Read this first; revise
 it at the end of every session (work/README-work).
 
-Updated: 2026-12-27, with W23
+Updated: 2026-12-30, with W24
 
 
 STATE
 
-  1.5.3 on dev (W23): shorter builds and rebuilds. The program is
-  unchanged. Not installed.
+  1.6.0 on dev (W24): the editor uses libtam-tui 0.58.0 for the frame,
+  split dividers, tabs, footer, prompts, Commands, and the Guide. Its
+  document retains themed syntax, soft wrap, selections and cursors.
+  Shared key files override the legacy INI bindings and reload during
+  editing. See keys/keybindings.md for the tab and cursor migration.
 
-  1.5.2 on dev (W22): one footer layout, keys at the left and name and
-  version at the right. Not yet tried by Fred.
+  1.5.3 (W23) shares objects between the program and its tests.
+  1.5.0 (W21) adds right-click paste, which Fred tried and accepted.
 
-  W21 on dev (1.5.0): a right click pastes. Installed in ~/.local/bin on
-  bosgame; Fred: right click paste works.
-
-  W20 on dev (1.4.0): drag to select text. Needs libtam 0.40.0. Installed in
-  ~/.local/bin on bosgame.
-
-  W19 on dev (1.3.5): --binds prints the keys in effect, for tam-keys.
-
-  W18 on dev (1.3.4): Save fails, rather than writing '*', when a letter is missing from the
-  file's character set (musl).
-
-  Brought tam-edit up to the tam-idol 1.8.1 standard (W17): migrated
-  ROADMAP.md to PH01–PH05 headings and zero-padded plans/P01–P05 files,
-  updated plans/README-plans and README, added tools/make-timer.lua, and
-  wired Makefile targets to the Make script timing standard (TIMING ?= 1).
-  Program VERSION remains 1.3.3.
-
-  Ported Makefile (test-pty) and tools/bench_compare.lua from LuaJIT to
-  Lua 5.5 (W16); verified under both stock /usr/bin/lua 5.5.1 and
-  tam-moon 0.7.0 (default: lua).
-
-  1.3.3 on dev: the benchmark gives its PTY child a controlling terminal
-  so it can compare real Micro (W15).
-
-  1.3.2 on dev: numbers in settings, colors, +LINE:COL, the goto/jump/tabmove/
-  tabswitch commands, the Go To prompt and ${N} replacement groups are
-  parsed with libtam's strict tam_parse (libtam P04). goto, jump and
-  tabmove now say so when the argument is not a number instead of
-  reading a prefix (atol took '12abc' as 12).
-
-  1.3.1 on dev: --import-micro-config reads settings.json and
-  bindings.json with libtam's tam_json as JSONC (libtam P06; Fred chose
-  JSONC with errors reported, 2026-11-30). Comments, trailing commas,
-  escapes and numbers work; nested per-filetype blocks are skipped with
-  a note; a file that is not JSONC (for example JSON5 unquoted keys) is
-  reported with its line and imports nothing instead of being half-read.
-
-  1.3.0 on dev: grapheme clusters (libtam P08). Arrow keys, Backspace,
-  Delete and overwrite step over a whole cluster (a flag, a ZWJ emoji, a
-  base with combining marks); widths, soft wrap and the cursor column
-  measure clusters with tam_uni_cluster_width; and each screen cell keeps
-  its cluster's trailing code points (cell_t.tail), so combining marks
-  are drawn. Cursor columns stay counted in code points.
-  edit_cluster_at/_start/_end in src/editor.c; test_grapheme_clusters.
-  make test-pty passes with LuaJIT, including split paste (W13).
-  The LuaJIT benchmark gives its child a controlling terminal; real
-  Micro and the terminal-adjusted Python baseline both pass (W15).
-
-  1.2.1 on dev: built and tested against libtam 0.20.7, which is
-  now the floor (libtam work/W36).
-
-  tam-edit is a C11 editor that reproduces micro and links only libtam
-  and the C library. The repository started fresh on 2026-11-18 (W3)
-  with one commit holding the C11 editor at 1.0.4, on branch dev, and
-  now follows the tam-idol 0.2.0 standard (W4). The old history (the
-  fork of micro, the Go version on master, branches c11 and test) is
-  archived read-only at greenermoose/tam-edit-micro-fork. Commit hashes
-  in older records, R1-cursor-movement.md included, are in that
-  archive. VERSION reads 1.2.0 (the footer shows it).
-
-  All five migration milestones are complete (ROADMAP.md, 1.0.0 on
-  2026-11-13): editing, views and configuration, syntax highlighting,
-  search, encodings, shell, multi-cursor, the parity audit
-  (docs/PARITY_AUDIT.md), fuzzing and packaging. Since then: fixes to
-  arrow keys, softwrap boundaries, the softwrap goal column, the version
-  in the footer, DeleteWordLeft (W2, 61cc02c0), R1 #2/#4/#5 (W5), and
-  R1 #7/#6/#8 (W6).
-
-  All eight findings of reviews/R1-cursor-movement.md are now fixed:
-  #1 (softwrap goal column, 880cbe4e), #2 (visual column tabsize, W5),
-  #3 (act_delete_word_left, 61cc02c0), #4 (tab-indent byte-vs-rune
-  indexing, W5), #5 (empty-doc cursor_clamp, W5), #6 (extract scroll
-  clamping from render.c, W6), #7 (multi-cursor downstream metadata,
-  W6), and #8 (Unicode-aware word classes, W6).
-
-
-  W7 adopts the Tamlinux default key map, named action palette, and
-  Linux console fallbacks. The editor keeps the existing INI binding
-  format. See keys/keybindings.md (moved from arch/keys.md in W8).
 
 NEXT
 
-  1. Next review or feature slice chosen by Fred (all R1 findings are
-     closed). Optional follow-up tidy-ups noted in R1-cursor-movement.md
-     (non-bug): avoiding O(n^2) char_at() scans on very long lines, or
-     starting a new review (R2) of another subsystem.
-
-  2. Clone micro for reference when it is next needed:
-     tools/pull-references (a full clone into ~/Code/micro).
-
-  3. Open decisions in ROADMAP.md section 9 stay open until Fred
-     decides: the plugin path after v1, terminfo, regex dialect.
+  1. Record what Fred finds when he tries 1.6.0 (kernel console, tam-last
+     and tam-balm checks passed; W24).
+  2. Further editor features wait for Fred's direction. The optional
+     post-v1 work remains in plans/P05-post-v1-extensions.md.
 
 
 WAITING FOR FRED
 
-  - Next feature or review chosen by Fred.
+  - A trial of 1.6.0, installed in ~/.local/bin.
 
 
 WATCH OUT
 
-  - Every code change bumps VERSION in the same commit (patch for
-    fixes); the footer and tam-edit --version show it.
-  - make check-deps must keep reporting libc alone.
-  - Work on dev. main is created, and moves, only on Fred's word, once
-    he says tam-edit is ready. There is no test branch here yet.
-  - Never bring micro's Git history back into this repository; read
-    micro in its own clone.
-  - Upstream micro is MIT: keep its notices (LICENSE-MIT,
-    LICENSE-THIRD-PARTY).
+  - Work on dev. main moves only on Fred's word.
+  - Every code change bumps VERSION in the same commit.
+  - make check-deps keeps runtime linkage to libc alone.
+  - Editor-specific code stays in this repository. Shared terminal
+    controls belong in libtam-tui.
+  - Keep the upstream MIT notices and the archived Micro history separate.

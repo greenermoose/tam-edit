@@ -227,23 +227,21 @@ static void test_prompt_and_search(void)
 
 static void test_cell_grid_renderer(void)
 {
-    renderer_t ren;
-    renderer_init(&ren);
-    renderer_resize(&ren, 24, 80);
-
-    CHECK(ren.front.rows == 24);
-    CHECK(ren.front.cols == 80);
-    CHECK(ren.back.rows == 24);
-    CHECK(ren.back.cols == 80);
-
     editor_t ed;
     editor_init(&ed);
-    editor_insert_text(&ed, "rendering test line", 19);
-
-    /* Painting into grid check */
-    CHECK(render_text_rows(&(tam_tty_t){.rows = 24}) == 21);
-
-    renderer_free(&ren);
+    ed.config.ruler = false;
+    const char *line = "e\xcc\x81\xe5\xad\x97 test";
+    editor_insert_text(&ed, line, strlen(line));
+    editor_layout(&ed, 24, 80);
+    tam_tui_t *ui = tam_tui_open(&(tam_tui_options_t){
+        .rows = 24, .cols = 80, .chars = TAM_TUI_CHARS_UNICODE,
+    });
+    CHECK(ui != NULL && render_draw(&ed, ui) == 0);
+    tam_tui_cell_t cell;
+    CHECK(tam_tui_cell(ui, 1, 0, &cell) && strcmp(cell.text, "e\xcc\x81") == 0);
+    CHECK(tam_tui_cell(ui, 1, 1, &cell) && strcmp(cell.text, "\xe5\xad\x97") == 0);
+    CHECK(tam_tui_cell(ui, 1, 2, &cell) && cell.text[0] == '\0');
+    tam_tui_close(ui);
     editor_free(&ed);
     printf("  [PASS] test_cell_grid_renderer\n");
 }

@@ -176,12 +176,10 @@ static void test_stress_large_file(void)
     ed.cx_line = ed.doc.count - 1; ed.cx_col = 0;
     editor_insert_text(&ed, "/* end */", 9);
 
-    renderer_t ren;
-    renderer_init(&ren);
-    renderer_resize(&ren, 40, 120);
-    tam_tty_t tty = {.rows = 40, .cols = 120, .out_fd = -1};
-    render_draw(&ren, &ed, &tty);
-    renderer_free(&ren);
+    editor_layout(&ed, 40, 120);
+    tam_tui_t *ui = tam_tui_open(&(tam_tui_options_t){.rows = 40, .cols = 120});
+    M5_CHECK(ui != NULL && render_draw(&ed, ui) == 0);
+    tam_tui_close(ui);
 
     M5_CHECK(editor_undo(&ed));
     M5_CHECK(editor_redo(&ed));
@@ -208,12 +206,10 @@ static void test_stress_long_line(void)
         ed.doc.lines[0], ed.doc.lens[0], 80, 4, true);
     M5_CHECK(sublines >= 200);
 
-    renderer_t ren;
-    renderer_init(&ren);
-    renderer_resize(&ren, 24, 80);
-    tam_tty_t tty = {.rows = 24, .cols = 80, .out_fd = -1};
-    render_draw(&ren, &ed, &tty);
-    renderer_free(&ren);
+    editor_layout(&ed, 24, 80);
+    tam_tui_t *ui = tam_tui_open(&(tam_tui_options_t){.rows = 24, .cols = 80});
+    M5_CHECK(ui != NULL && render_draw(&ed, ui) == 0);
+    tam_tui_close(ui);
 
     tam_str_free(line);
     editor_free(&ed);
@@ -278,12 +274,10 @@ static void test_stress_many_splits(void)
         }
     }
 
-    renderer_t ren;
-    renderer_init(&ren);
-    renderer_resize(&ren, 48, 160);
-    tam_tty_t tty = {.rows = 48, .cols = 160, .out_fd = -1};
-    render_draw(&ren, &ed, &tty);
-    renderer_free(&ren);
+    editor_layout(&ed, 48, 160);
+    tam_tui_t *ui = tam_tui_open(&(tam_tui_options_t){.rows = 48, .cols = 160});
+    M5_CHECK(ui != NULL && render_draw(&ed, ui) == 0);
+    tam_tui_close(ui);
 
     editor_free(&ed);
     printf("  [PASS] test_stress_many_splits (16 splits x 4 tabs)\n");
@@ -324,21 +318,17 @@ static void test_parity_ctrl_g_help(void)
     }
     M5_CHECK(found_multi);
 
-    /* Verify second footer row (row 23 of 24) renders keybindings bar */
-    renderer_t ren;
-    renderer_init(&ren);
-    renderer_resize(&ren, 24, 80);
-    tam_tty_t tty = {.rows = 24, .cols = 80, .out_fd = -1};
-    render_draw(&ren, &ed, &tty);
-    char row23[81];
-    for (int c = 0; c < 80; c++) {
-        uint32_t cp = ren.back.cells[23 * 80 + c].codepoint;
-        row23[c] = (cp >= 0x20 && cp < 0x7f) ? (char)cp : '?';
-    }
-    row23[80] = '\0';
-    M5_CHECK(strstr(row23, "Ctrl+S Save") != NULL);
-    M5_CHECK(strstr(row23, "Ctrl+G Guide") != NULL);
-    renderer_free(&ren);
+    /* The shared Guide hint is visible and clickable in the last row. */
+    editor_layout(&ed, 24, 80);
+    ed.ui = tam_tui_open(&(tam_tui_options_t){.rows = 24, .cols = 80});
+    M5_CHECK(ed.ui != NULL && actions_ui_init(&ed));
+    M5_CHECK(render_draw(&ed, ed.ui) == 0);
+    tam_tui_hit_t hit;
+    M5_CHECK(tam_tui_hit(ed.ui, 23, 1, &hit) &&
+             hit.kind == TAM_TUI_HIT_ACTION && strcmp(hit.action, "guidance") == 0);
+    tam_tui_close(ed.ui);
+    actions_ui_free(&ed);
+    ed.ui = NULL;
 
     editor_free(&ed);
     printf("  [PASS] test_parity_ctrl_g_help\n");
@@ -346,7 +336,7 @@ static void test_parity_ctrl_g_help(void)
 
 static void editor_key(editor_t *ed, tam_key_type_t type, uint32_t ch, unsigned mods)
 {
-    tam_key_event_t event = {type, ch, mods};
+    tam_key_event_t event = {.type = type, .codepoint = ch, .mods = mods};
     if (ed->prompt.active) prompt_handle_key(ed, &event);
     else actions_handle_key(ed, &event, 24);
 }
@@ -364,7 +354,7 @@ static void test_standard_actions(void)
         "cut", "redo", "undo",
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
-        tam_key_event_t event = {TAM_KEY_CHAR, 'a' + i, TAM_MOD_CTRL};
+        tam_key_event_t event = {.type = TAM_KEY_CHAR, .codepoint = 'a' + i, .mods = TAM_MOD_CTRL};
         const char *name = actions_lookup_key_description(&ed, &event);
         M5_CHECK(map[i] ? name && strcmp(name, map[i]) == 0 : name == NULL);
     }
@@ -397,7 +387,8 @@ static void test_standard_actions(void)
     editor_key(&ed, TAM_KEY_CHAR, 'n', TAM_MOD_CTRL);
     M5_CHECK(ed.tabs.count == 2 && !ed.dirty);
     editor_key(&ed, TAM_KEY_CHAR, 'q', TAM_MOD_CTRL);
-    M5_CHECK(ed.running && ed.quit_armed);
+    M5_CHECK(ed.running && ed.prompt.kind == PROMPT_DISCARD_QUIT);
+    editor_key(&ed, TAM_KEY_ESC, 0, 0);
     editor_key(&ed, TAM_KEY_CHAR, 'd', TAM_MOD_CTRL);
     M5_CHECK(ed.tabs.count == 1 && ed.dirty && ed.running);
     editor_key(&ed, TAM_KEY_CHAR, 'd', TAM_MOD_CTRL);

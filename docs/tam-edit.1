@@ -1,4 +1,4 @@
-.TH TAM-EDIT 1 "November 2026" "tam-edit 1.0.3" "User Commands"
+.TH TAM-EDIT 1 "December 2026" "tam-edit 1.6.0" "User Commands"
 .SH NAME
 tam-edit \- terminal text editor in C17
 .SH SYNOPSIS
@@ -52,8 +52,12 @@ Find / replace / reload the active file.
 .B Alt+J / Alt+Shift+J
 Find next / previous match.
 .TP
-.B Alt+T / Alt+Shift+T
-Next / previous tab.
+.B Alt+N / Alt+P
+Next / previous tab. Alt+T and Alt+Shift+T remain aliases.
+Alt+1 through Alt+0 select tabs one through ten.
+.TP
+.B Alt+Shift+N / Alt+Shift+P
+Add a cursor at the next match / remove the last added cursor.
 .TP
 .B Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+K
 Copy / cut / paste / delete the current line.
@@ -79,12 +83,18 @@ boundaries, and Alt+Backspace and Alt+D for word deletion.
 Override the configuration directory (default: \fI$XDG_CONFIG_HOME/tam-edit\fR
 or \fI~/.config/tam-edit\fR).
 .TP
-.B TAM_EDIT_TRUECOLOR
-Set to \fB1\fR to force 24-bit truecolor output.
+.B TAM_EDIT_PREFIX
+Override the prefix for shipped key and action files when running from a
+development directory.
 .SH FILES
 .TP
 .I ~/.config/tam-edit/settings.ini
 INI configuration file with \fB[settings]\fR and \fB[bindings]\fR sections.
+.TP
+.I ~/.config/tamlinux/keys/tam-edit.keys
+User key file. Shared key and action files override the bindings in
+\fBsettings.ini\fR. Use Reload Keys from Commands or
+\fBtam-keys reload tam-edit\fR to read the shared files again.
 .TP
 .I ~/.config/tam-edit/syntax/*.yaml
 User syntax definition overrides.
