@@ -1,0 +1,30 @@
+W25 VISIBLE CURSOR AT INSERTION POINT (1.6.1)
+
+Date: 2026-12-30
+AI harness: agy 1.6.6
+AI model: gemini-neon-medium
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "Fix tam-edit to show an actual cursor at the insertion point.
+  All I see now is a highlight line. I don't know where text will be
+  inserted or deleted from. Review the work codex and claude did
+  between tam-edit 1.5.x and 1.6.0. Tell me if it was wise or foolish."
+
+DONE
+
+  - Raised LIBTAM_MIN to 0.58.1 in Makefile (which fixes libtam-tui
+    suppressing \x1b[?25h on full frames) and bumped VERSION to 1.6.1.
+  - Added cursor visibility assertions to tests/test_pty_smoke.lua for
+    startup, too-small resize, and resize recovery.
+  - Rebuilt and verified make test, make test-pty, make test-asan,
+    make check-deps, and make install PREFIX=$HOME/.local.
+
+FAILED
+
+  - Nothing.
+
+HANDOFF
+
+  - Ready for Fred to try 1.6.1 in ~/.local/bin.

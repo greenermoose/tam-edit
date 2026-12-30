@@ -115,6 +115,11 @@ local function position(s)
     for r,c in s:gmatch('\27%[(%d+);(%d+)H') do row,col=r,c end
     return row,col
 end
+local function cursor_visible(s)
+    local state
+    for v in s:gmatch('\27%[%?25([hl])') do state=v end
+    return state
+end
 local function run()
     mkdir(root..'/config')
     mkdir(root..'/runtime')
@@ -189,6 +194,7 @@ local function run()
     p1,p2=root..'/tab-one',root..'/tab-two'
     file(p1,'alpha alpha\n'); file(p2,'second\n')
     spawn({'./build/tam-edit',p1,p2}); out=drain()
+    assert(cursor_visible(out)=='h', 'cursor not shown on startup')
     check(out,'v'..readfile('VERSION'):match('^%s*(.-)%s*$'))
     check(click(2,24),'Guide'); send('\7')
     send('\27n'); send('gq'); send('\19')
@@ -202,8 +208,11 @@ local function run()
     assert(readfile(p2)=='gq!second\n')
     click(15,1); send('\27[A'); send('\27[H'); send('?'); send('\19')
     assert(readfile(p1)=='?z alpha\n')
-    check((resize(4,18):gsub('\27%[[0-9;?]*[A-Za-z]', '')), 'Window too small')
-    resize(24,80)
+    local small = resize(4,18)
+    assert(cursor_visible(small)=='l', 'cursor not hidden when too small')
+    check((small:gsub('\27%[[0-9;?]*[A-Za-z]', '')), 'Window too small')
+    local restored = resize(24,80)
+    assert(cursor_visible(restored)=='h', 'cursor not restored after resize')
     send('\17'); finish()
     print('[PASS] Shared Guide, tab controls, cursor bindings, and resize')
 
