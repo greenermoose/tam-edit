@@ -1,0 +1,43 @@
+W24 SHARED TERMINAL INTERFACE (1.6.0)
+
+Date: 2026-12-30
+AI harness: Codex 0.180.0
+AI model: gpt-6.2-sol
+AI harness: Claude Code 2.1.358
+AI model: claude-sonnet-5-6
+Commits: This record accompanies the change.
+
+GUIDANCE
+
+  Fred: "For tam-edit, do the shared-interface port."
+  Fred: "Implement the plan."
+  Fred chose Alt+N and Alt+P for tabs, and Alt+Shift+N and Alt+Shift+P
+  for adding and removing a cursor.
+  Fred: "A codex session planned and started implementing the
+  shared-interface port for tam-edit but ran out of tokens before it
+  could finish. Find its session, get up to speed, take over its work
+  claims, and finish the project. Ask if you have any questions."
+
+DONE
+
+  - Codex wrote the port: libtam-tui draws the frame, tabs, splits,
+    footer, prompts, Commands and Guide. Shared key files override the
+    legacy INI bindings and reload while editing. Needs libtam 0.58.0.
+  - Claude reviewed it and reran the build, unit, PTY, sanitizer,
+    dependency and key checks. All passed with no code change.
+  - Stock keys differ from 1.5.3 only as planned: tab keys, the two
+    cursor keys, Alt+I splits, and cancel-mode now named cancel.
+  - Kernel console, in a VM: Guide, replace all, find, split, tabs,
+    Commands and the quit question by keyboard; saved text matched.
+  - tam-last (headless) and tam-balm (VM): clicked both tabs, the text,
+    Guide, Commands, Find, Save, Quit and Yes; saved text matched.
+
+FAILED
+
+  - Codex's tam-balm guest did not start D-Bus or logind: the guest had
+    no dbus.socket. Adding it, user unit stubs and the video driver
+    let tam-balm run.
+
+HANDOFF
+
+  - Fred has not tried 1.6.0. Candidate inclusion waits for his word.
