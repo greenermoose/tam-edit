@@ -39,6 +39,7 @@ static void usage(FILE *out)
         "Options:\n"
         "  +LINE[:COL]                 jump to line (and optional column) on open\n"
         "  --gui, --tui                edit in a window, or in the terminal\n"
+        "  --                          only files follow\n"
         "  -h, --help                  show this help\n"
         "  -v, --version               show the version\n"
         "  --binds                     print the keys in effect, tab-separated\n"
@@ -95,8 +96,17 @@ int main(int argc, char **argv)
     long init_line = 0;
     long init_col = 0;
     tam_ui_t ask = TAM_UI_AUTO;
+    bool only_files = false;
 
     for (int i = 1; i < argc; i++) {
+        if (only_files) {
+            if (file_count < 64) files[file_count++] = argv[i];
+            continue;
+        }
+        if (strcmp(argv[i], "--") == 0) {
+            only_files = true;
+            continue;
+        }
         if (strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "-v") == 0) {
             printf("tam-edit %s (libtam %s)\n", TAM_EDIT_VERSION, tam_version());
             return 0;
@@ -199,9 +209,13 @@ int main(int argc, char **argv)
         char why[256] = "";
         status = window_run(&ed, why, sizeof(why));
         /* Text will do when there is a terminal for it. */
-        if (status == WINDOW_NONE && !(where.in_tty && where.out_tty)) {
-            fprintf(stderr, "tam-edit: cannot open a window: %s\n", why);
-            status = 1;
+        if (status == WINDOW_NONE) {
+            if (where.in_tty && where.out_tty) {
+                editor_set_message(&ed, "No window: %s", why);
+            } else {
+                fprintf(stderr, "tam-edit: cannot open a window: %s\n", why);
+                status = 1;
+            }
         }
     }
     if (problem[0] != '\0') fprintf(stderr, "tam-edit: %s\n", problem);

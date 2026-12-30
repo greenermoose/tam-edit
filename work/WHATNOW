@@ -3,12 +3,15 @@ WHATNOW
 What tam-edit is doing now and what comes next. Read this first; revise
 it at the end of every session (work/README-work).
 
-Updated: 2026-12-30, with W26
+Updated: 2026-12-30, with W27
 
 
 STATE
 
-  1.7.0 on dev (W26): tam-edit also opens in a window, by default when typed
+  1.7.1 on dev (W27): accepts -- before file names, as tam-open gives it,
+  and ATOM_PREFIX when Grow builds it.
+
+  1.7.0 (W26): tam-edit also opens in a window, by default when typed
   in tam-last on the desktop. src/text.c is the terminal face, src/window.c
   the window, and the rest is the core. README has "TEXT OR A WINDOW".
 

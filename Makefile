@@ -36,14 +36,14 @@ export PKG_CONFIG_PATH := $(PREFIX)/lib/pkgconfig$(if $(PKG_CONFIG_PATH),:$(PKG_
 
 # libtam, and tam-atom for the window. Both are linked in.
 LIBTAM_MIN    := 0.61.1
-ATOM_MIN      := 0.6.36
 LIBTAM_CFLAGS := $(shell $(PKG_CONFIG) --cflags libtam-tui 2>/dev/null)
 LIBTAM_LIBS   := $(shell $(PKG_CONFIG) --libs libtam-tui 2>/dev/null)
 LIBTAM_OK     := $(shell $(PKG_CONFIG) --atleast-version=$(LIBTAM_MIN) libtam-tui 2>/dev/null && echo yes)
-ATOM_LIBDIR   := $(shell $(PKG_CONFIG) --variable=libdir tam-atom 2>/dev/null)
-ATOM_CFLAGS   := $(shell $(PKG_CONFIG) --cflags tam-atom 2>/dev/null)
-ATOM_OK       := $(shell $(PKG_CONFIG) --atleast-version=$(ATOM_MIN) tam-atom 2>/dev/null && echo yes)
-LIBATOM       ?= $(ATOM_LIBDIR)/libatom.a
+# tam-atom's grid came with 0.6.36, so its header is the version check.
+ATOM_PREFIX   ?= $(or $(shell $(PKG_CONFIG) --variable=prefix tam-atom 2>/dev/null),$(HOME)/.local)
+ATOM_CFLAGS    = -I$(ATOM_PREFIX)/include
+ATOM_OK       := $(shell test -f $(ATOM_PREFIX)/include/atom/grid.h && echo yes)
+LIBATOM       ?= $(ATOM_PREFIX)/lib/libatom.a
 LIBTAM_ARCHIVES := $(shell $(PKG_CONFIG) --variable=archives libtam-tui 2>/dev/null)
 
 BUILD = build
@@ -76,7 +76,7 @@ $(BUILD)/%.o: src/%.c Makefile | $(BUILD)
 		echo "tam-edit: libtam-tui $(LIBTAM_MIN) or later not found; add its pkg-config directory to PKG_CONFIG_PATH" >&2; \
 		exit 1; }
 	@test -n "$(ATOM_OK)" || { \
-		echo "tam-edit: tam-atom $(ATOM_MIN) or later not found; add its pkg-config directory to PKG_CONFIG_PATH" >&2; \
+		echo "tam-edit: tam-atom 0.6.36 or later not found; set ATOM_PREFIX to where it is installed" >&2; \
 		exit 1; }
 	$(CC) $(CFLAGS) $(LIBTAM_CFLAGS) $(ATOM_CFLAGS) -MMD -MP -c $< -o $@
 

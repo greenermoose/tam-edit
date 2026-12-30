@@ -4,7 +4,7 @@
 window, reproducing micro's core editing experience. It links `libtam`,
 `tam-atom` and libc.
 
-- **Current version:** `1.7.0` (branch `dev`)
+- **Current version:** `1.7.1` (branch `dev`)
 - **Progress:** 4 of 5 phases done (PH01–PH04 done; PH05's 1.5.0
   is done; the rest is deferred on Fred's word)
 - **Versioning:** Semantic versioning; pre-1.0 minor versions marked
@@ -78,6 +78,7 @@ Fred decided these on 2026-11-12 (and provenance on 2026-11-17):
 | **1.5.1** | Make runs without the timer when it cannot start | Done (2026-12-26) |
 | **1.6.0** | Shared terminal interface and live key files, with themed document rendering | Built in Develop (W24) |
 | **1.7.0** | A window of its own, with the same keys and commands | Built in Develop ([W26](work/W26-window)) |
+| **1.7.1** | `--` before file names; `ATOM_PREFIX` for Grow | Built in Develop ([W27](work/W27-started-by-others)) |
 | **TBD** | Optional extensions: plugin path, terminfo reader (only on Fred's word) | Deferred |
 
 ## How a milestone is done
