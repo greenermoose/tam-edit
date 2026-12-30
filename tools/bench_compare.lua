@@ -1,4 +1,4 @@
-#!/usr/bin/env lua
+#!/usr/bin/env lua5.5
 -- Informational PTY comparison with Micro, when available on PATH.
 local ffi = require('ffi')
 ffi.cdef[[

@@ -1,6 +1,6 @@
 CC ?= cc
 PKG_CONFIG ?= pkg-config
-LUA ?= lua
+LUA ?= lua5.5
 TIMING ?= 1
 export TIMING
 
