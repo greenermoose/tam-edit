@@ -454,6 +454,10 @@ static void test_pointer(void)
     atom__test_button(win.win, false);
     settle();
     CHECK(gui.active_view->top_line == 0);
+    /* Click once to unlock the sticky scrollbar (tam-atom 0.6.38). */
+    atom__test_button(win.win, true);
+    atom__test_button(win.win, false);
+    settle();
 
     /* Right click pastes what was copied here when the desktop has nothing. */
     ONLY("Ctrl+Home Shift+Right Shift+Right Ctrl+c Escape");
