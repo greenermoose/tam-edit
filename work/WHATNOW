@@ -3,10 +3,14 @@ WHATNOW
 What tam-edit is doing now and what comes next. Read this first; revise
 it at the end of every session (work/README-work).
 
-Updated: 2026-12-30, with W27
+Updated: 2027-01-01, with W29
 
 
 STATE
+
+  1.7.3 on dev (W29): the build uses the libtam in
+  LIBTAM_PREFIX when you name it, then PKG_CONFIG_PATH, then ~/.local.
+  The program is unchanged.
 
   1.7.2 on dev (W28): Ctrl+G opens the shared Guide, apart from Commands (Ctrl+E).
 

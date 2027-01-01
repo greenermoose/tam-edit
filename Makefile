@@ -32,7 +32,14 @@ LDFLAGS ?=
 VERSION := $(shell tr -d '[:space:]' < VERSION)
 PREFIX ?= $(HOME)/.local
 
-export PKG_CONFIG_PATH := $(PREFIX)/lib/pkgconfig$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH))
+# Where libtam is: LIBTAM_PREFIX when you name it, then PKG_CONFIG_PATH, then
+# the development install in ~/.local.
+ifneq ($(LIBTAM_PREFIX),)
+ifeq ($(wildcard $(LIBTAM_PREFIX)/lib/pkgconfig/libtam.pc),)
+$(error LIBTAM_PREFIX=$(LIBTAM_PREFIX) has no lib/pkgconfig/libtam.pc)
+endif
+endif
+export PKG_CONFIG_PATH := $(if $(LIBTAM_PREFIX),$(LIBTAM_PREFIX)/lib/pkgconfig:)$(if $(PKG_CONFIG_PATH),$(PKG_CONFIG_PATH):)$(HOME)/.local/lib/pkgconfig
 
 # libtam, and tam-atom for the window. Both are linked in.
 LIBTAM_MIN    := 0.64.0
