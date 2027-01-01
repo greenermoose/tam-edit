@@ -347,6 +347,8 @@ int text_run(editor_t *ed)
                            (tty.saved_termios && tty.saved.c_cc[VERASE] == 0x7f)),
     };
     ed->ui = tam_tui_open(&options);
+    tam_tui_guide_context(ed->ui, "Editing text",
+        "Type to edit. Select text to copy it. Save to keep changes.");
     if (ed->ui == NULL || !actions_ui_init(ed)) {
         if (ed->ui != NULL) tam_tui_close(ed->ui);
         else tam_tty_close(&tty);
@@ -409,6 +411,7 @@ int text_run(editor_t *ed)
             {STDIN_FILENO, POLLIN, 0}, {winch_fd, POLLIN, 0},
             {ed->bg_job.active ? ed->bg_job.pipe_fd : -1, POLLIN, 0},
             {keys_fd, POLLIN, 0},
+            {tty.guide_fd, POLLIN, 0},
         };
 
         int prc = poll(fds, sizeof(fds) / sizeof(fds[0]), timeout_ms);
@@ -421,6 +424,10 @@ int text_run(editor_t *ed)
             continue;
         }
 
+        if ((fds[4].revents & POLLIN) && tam_tty_guide_take(&tty)) {
+            need_draw |= text_input(ed, &paste_buf, (const unsigned char *)"\x07", 1);
+            need_draw = true;
+        }
         if (fds[1].revents != 0 && tam_tty_resized(&tty)) {
             ed->drag_view = 0;
             need_draw = true;

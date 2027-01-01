@@ -8,6 +8,8 @@ Updated: 2026-12-30, with W27
 
 STATE
 
+  1.7.2 on dev (W28): Ctrl+G opens the shared Guide, apart from Commands (Ctrl+E).
+
   1.7.1 on dev (W27): accepts -- before file names, as tam-open gives it,
   and ATOM_PREFIX when Grow builds it.
 

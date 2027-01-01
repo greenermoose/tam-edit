@@ -388,11 +388,6 @@ static void bar_step(atom_widget *bar, bool back, void *data)
 
 /* ---- What the user does --------------------------------------------------- */
 
-static bool one_of(const char *id, const char *a, const char *b)
-{
-    return strcmp(id, a) == 0 || strcmp(id, b) == 0;
-}
-
 static bool zoom(struct window *w, const char *id)
 {
     int percent = atom_grid_zoom_get(w->grid);
@@ -405,11 +400,17 @@ static bool zoom(struct window *w, const char *id)
     return true;
 }
 
+static void ask_guide(void *ctx);
+
 static void act(struct window *w, const char *id, tam_key_event_t key)
 {
+    if (id && !strcmp(id, "guidance")) {
+        ask_guide(w);
+        return;
+    }
     if (id != NULL && zoom(w, id)) {
         ;
-    } else if (id != NULL && one_of(id, "execute", "guidance")) {
+    } else if (id != NULL && !strcmp(id, "execute")) {
         w->menu = true;
     } else {
         actions_handle_event(w->ed, &(tam_tui_event_t){
@@ -429,6 +430,10 @@ bool window_key(struct window *w, const tam_key_event_t *key)
     editor_t *ed = w->ed;
     if (w->over) return true;
     if (w->capture || asked(w)) {
+        if (key->type == TAM_KEY_CHAR && key->mods == TAM_MOD_CTRL && key->codepoint == 'g') {
+            ask_guide(w);
+            return true;
+        }
         ed->prompt.ui_open = false;
         prompt_handle_key(ed, key);
         after(w);
@@ -524,7 +529,13 @@ static void ask_paste(void *ctx)
 
 static void ask_guide(void *ctx)
 {
-    ((struct window *)ctx)->menu = true;
+    struct window *w = ctx;
+    atom_guide_open(w->grid, &(tam_guide_t){
+        .program = "tam-edit", .version = TAM_EDIT_VERSION,
+        .context = "Editing text",
+        .intro = "Type to edit. Select text to copy or replace it. Save to keep your changes.",
+        .actions = actions_table(w->ed), .view = EDIT_CONTEXT,
+        .window_view = EDIT_WINDOW_CONTEXT });
 }
 
 static void close_window(struct window *w)
@@ -557,7 +568,10 @@ static void on_keys_file(int fd, unsigned events, void *data)
 {
     (void)events;
     struct window *w = data;
-    if (actions_keys_signaled(w->ed, fd)) actions_reload_files(w->ed);
+    if (actions_keys_signaled(w->ed, fd)) {
+        actions_reload_files(w->ed);
+        atom_guide_refresh(w->grid);
+    }
     after(w);
 }
 
@@ -665,6 +679,7 @@ bool window_open(struct window *w, atom_widget *win, editor_t *ed)
     w->header = atom_win_header_add(box, "tam-edit", TAM_EDIT_VERSION);
     w->tabs = atom_box_add(box, ATOM_HORIZONTAL);
     w->grid = atom_grid_add(box, &grid);
+    atom_guide_bind(box, ask_guide, w);
     w->bar = atom_find_bar_add(box, &bar);
     w->question = atom_box_add(box, ATOM_HORIZONTAL);
     w->question_text = atom_label_add(w->question, "");

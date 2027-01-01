@@ -35,7 +35,7 @@ PREFIX ?= $(HOME)/.local
 export PKG_CONFIG_PATH := $(PREFIX)/lib/pkgconfig$(if $(PKG_CONFIG_PATH),:$(PKG_CONFIG_PATH))
 
 # libtam, and tam-atom for the window. Both are linked in.
-LIBTAM_MIN    := 0.61.1
+LIBTAM_MIN    := 0.64.0
 LIBTAM_CFLAGS := $(shell $(PKG_CONFIG) --cflags libtam-tui 2>/dev/null)
 LIBTAM_LIBS   := $(shell $(PKG_CONFIG) --libs libtam-tui 2>/dev/null)
 LIBTAM_OK     := $(shell $(PKG_CONFIG) --atleast-version=$(LIBTAM_MIN) libtam-tui 2>/dev/null && echo yes)

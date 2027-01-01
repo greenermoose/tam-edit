@@ -506,8 +506,11 @@ static void test_parts(void)
     ONLY("Escape");
     CHECK(!find_open());
 
-    /* The guide is the list of commands. A line runs from it, and a name. */
-    ONLY("Ctrl+g 'goto 6' Enter");
+    /* Guide takes input without executing a command. */
+    size_t before_guide = gui.cx_line;
+    ONLY("Ctrl+g / 'goto 6' Escape Escape");
+    CHECK(gui.cx_line == before_guide);
+    ONLY("Ctrl+e 'goto 6' Enter");
     CHECK(gui.cx_line == 5);
     ONLY("Ctrl+e 'select all' Enter");
     CHECK(gui.sel.active && gui.sel.cursor.line >= 6);
